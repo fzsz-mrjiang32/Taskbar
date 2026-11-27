@@ -239,7 +239,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
-                <action android:name="com.farmerbb.taskbar.APPLY_ICON_PACK"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.APPLY_ICON_PACK"/>
 
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
@@ -500,7 +500,7 @@
             android:permission="${applicationId}.START_STOP_TASKBAR"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.SHOW_HIDE_TASKBAR"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.SHOW_HIDE_TASKBAR"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -509,7 +509,7 @@
             android:permission="${applicationId}.START_STOP_TASKBAR"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.START"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.START"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -518,7 +518,7 @@
             android:permission="${applicationId}.START_STOP_TASKBAR"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.QUIT"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.QUIT"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -540,19 +540,19 @@
         <receiver
             android:name=".receiver.SendSettingsReceiver"
             android:enabled="true"
-            android:permission="com.farmerbb.taskbar.paid.SEND_RECEIVE_SETTINGS"
+            android:permission="org.mrjiang32.farmerbb.taskbar.paid.SEND_RECEIVE_SETTINGS"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.RECEIVE_SETTINGS"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.RECEIVE_SETTINGS"/>
             </intent-filter>
         </receiver>
         <receiver
             android:name=".receiver.ReceiveSettingsReceiver"
             android:enabled="true"
-            android:permission="com.farmerbb.taskbar.SEND_RECEIVE_SETTINGS"
+            android:permission="org.mrjiang32.farmerbb.taskbar.SEND_RECEIVE_SETTINGS"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.SEND_SETTINGS"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.SEND_SETTINGS"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -570,7 +570,7 @@
             android:permission="${applicationId}.ENABLE_DISABLE_HOME"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.ENABLE_HOME"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.ENABLE_HOME"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -579,7 +579,7 @@
             android:permission="${applicationId}.ENABLE_DISABLE_HOME"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.DISABLE_HOME"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.DISABLE_HOME"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -587,7 +587,7 @@
             android:permission="${applicationId}.START_STOP_TASKBAR"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.TOGGLE_FREEFORM_MODE"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.TOGGLE_FREEFORM_MODE"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -596,7 +596,7 @@
             android:permission="${applicationId}.ENABLE_DISABLE_FREEFORM"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.ENABLE_FREEFORM_MODE"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.ENABLE_FREEFORM_MODE"/>
             </intent-filter>
         </receiver>
         <receiver
@@ -605,7 +605,7 @@
             android:permission="${applicationId}.ENABLE_DISABLE_FREEFORM"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.farmerbb.taskbar.DISABLE_FREEFORM_MODE"/>
+                <action android:name="org.mrjiang32.farmerbb.taskbar.DISABLE_FREEFORM_MODE"/>
             </intent-filter>
         </receiver>
         <receiver

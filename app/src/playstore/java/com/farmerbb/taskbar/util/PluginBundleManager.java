@@ -27,7 +27,7 @@ public final class PluginBundleManager
      * <p>
      * String message to display in a Toast message.
      */
-    public static final String BUNDLE_EXTRA_STRING_MESSAGE = "com.farmerbb.taskbar.STRING_MESSAGE"; //$NON-NLS-1$
+    public static final String BUNDLE_EXTRA_STRING_MESSAGE = "org.mrjiang32.farmerbb.taskbar.STRING_MESSAGE"; //$NON-NLS-1$
 
     /**
      * Method to verify the content of the bundle are correct.

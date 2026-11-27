@@ -2,7 +2,17 @@
 
 ## Changelog for Taskbar 6.2.3
 
-This update reworks the dashboard and fixes two visual defects in the taskbar UI.
+This update reworks the dashboard, fixes two visual defects in the taskbar UI, and gives the
+fork its own application ID so it can be installed alongside the original Taskbar.
+
+### Side-by-side installation
+
+The application ID is now `org.mrjiang32.farmerbb.taskbar` (paid and Android x86 variants use
+the same namespace). Broadcast actions, custom permissions and provider authorities use the
+same prefix, so two installed copies no longer react to each other's broadcasts or collide on
+provider authorities. The launcher label carries a `(MrJiang32)` suffix. The Java/R package is
+unchanged because it is internal to the build. The original support-library package
+`com.farmerbb.taskbar.support` is still referenced as an external companion app.
 
 ### New overlay desktop
 

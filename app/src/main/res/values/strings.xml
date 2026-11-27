@@ -16,8 +16,8 @@
 
 <resources>
 
-    <string name="tb_app_name">Taskbar</string>
-    <string name="tb_app_name_debug">Taskbar (Debug)</string>
+    <string name="tb_app_name">Taskbar (MrJiang32)</string>
+    <string name="tb_app_name_debug">Taskbar (Debug) (MrJiang32)</string>
 
     <string name="tb_taskbar_is_active">Taskbar is active</string>
     <string name="tb_click_to_open_settings">Click to open settings</string>

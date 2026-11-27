@@ -36,7 +36,7 @@ android {
     namespace "com.farmerbb.taskbar"
 
     defaultConfig {
-        applicationId "com.farmerbb.taskbar"
+        applicationId "org.mrjiang32.farmerbb.taskbar"
 
         minSdkVersion MIN_SDK_VERSION
         targetSdkVersion TARGET_SDK_VERSION
@@ -46,10 +46,10 @@ android {
         resConfigs "en", "es", "ja", "ru", "de", "zh-rCN", "tr", "nl", "pl"
         vectorDrawables.generatedDensities = []
 
-        buildConfigField "String", "BASE_APPLICATION_ID", "\"com.farmerbb.taskbar\""
-        buildConfigField "String", "PAID_APPLICATION_ID", "\"com.farmerbb.taskbar.paid\""
+        buildConfigField "String", "BASE_APPLICATION_ID", "\"org.mrjiang32.farmerbb.taskbar\""
+        buildConfigField "String", "PAID_APPLICATION_ID", "\"org.mrjiang32.farmerbb.taskbar.paid\""
         buildConfigField "String", "SUPPORT_APPLICATION_ID", "\"com.farmerbb.taskbar.support\""
-        buildConfigField "String", "ANDROIDX86_APPLICATION_ID", "\"com.farmerbb.taskbar.androidx86\""
+        buildConfigField "String", "ANDROIDX86_APPLICATION_ID", "\"org.mrjiang32.farmerbb.taskbar.androidx86\""
 
         buildConfigField "long", "TIMESTAMP", "${System.currentTimeMillis()}L"
     }
@@ -104,8 +104,8 @@ android {
     flavorDimensions "default"
 
     productFlavors {
-        paid { applicationId "com.farmerbb.taskbar.paid" }
-        free { applicationId "com.farmerbb.taskbar" }
+        paid { applicationId "org.mrjiang32.farmerbb.taskbar.paid" }
+        free { applicationId "org.mrjiang32.farmerbb.taskbar" }
     }
 
     sourceSets {

@@ -40,7 +40,7 @@ endif
 
 LOCAL_AAPT_FLAGS := \
         --auto-add-overlay \
-        --rename-manifest-package com.farmerbb.taskbar.androidx86 \
+        --rename-manifest-package org.mrjiang32.farmerbb.taskbar.androidx86 \
         --extra-packages androidx.appcompat \
         --extra-packages com.google.android.material
 

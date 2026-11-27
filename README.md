@@ -43,11 +43,11 @@ Taskbar can be downloaded as a standalone Android app from:
 [<img src="https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png"
       alt="Google Play"
       height="80"
-      align="middle">](https://play.google.com/store/apps/details?id=com.farmerbb.taskbar)
+      align="middle">](https://play.google.com/store/apps/details?id=org.mrjiang32.farmerbb.taskbar)
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
       alt="F-Droid"
       height="80"
-      align="middle">](https://f-droid.org/packages/com.farmerbb.taskbar/)
+      align="middle">](https://f-droid.org/packages/org.mrjiang32.farmerbb.taskbar/)
 
 Taskbar is also included as part of the following Android distributions for PCs:
 
@@ -77,7 +77,7 @@ For more information on including Taskbar inside your application, see the [libt
 #### Icon Pack Support
 Taskbar includes support for ADW-style icon packs.  If you are an icon pack developer and would like to include support for applying the icon pack from within your app, simply use the following code:
 
-    Intent intent = new Intent("com.farmerbb.taskbar.APPLY_ICON_PACK");
+    Intent intent = new Intent("org.mrjiang32.farmerbb.taskbar.APPLY_ICON_PACK");
     intent.putExtra("android.intent.extra.PACKAGE_NAME", "com.iconpack.name");
     startActivity(intent);
 
