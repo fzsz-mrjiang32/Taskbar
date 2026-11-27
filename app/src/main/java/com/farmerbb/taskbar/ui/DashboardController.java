@@ -32,10 +32,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.Point;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,12 +48,15 @@ import android.os.Process;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.graphics.ColorUtils;
 import android.util.SparseArray;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -73,9 +80,11 @@ public class DashboardController extends UIController {
     private AppWidgetHost appWidgetHost;
 
     private LinearLayout layout;
+    private GridLayout grid;
 
     private final SparseArray<DashboardCell> cells = new SparseArray<>();
     private final SparseArray<AppWidgetHostView> widgets = new SparseArray<>();
+    private final SparseArray<AppWidgetHostView> floatingWidgets = new SparseArray<>();
 
     private final int APPWIDGET_HOST_ID = 123;
 
@@ -164,6 +173,10 @@ public class DashboardController extends UIController {
 
     @SuppressLint("RtlHardcoded")
     private void drawDashboard(UIHost host) {
+        cells.clear();
+        widgets.clear();
+        floatingWidgets.clear();
+
         final ViewParams params = new ViewParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -203,54 +216,106 @@ public class DashboardController extends UIController {
         int accentColorAlt = accentColor;
         accentColorAlt = ColorUtils.setAlphaComponent(accentColorAlt, Color.alpha(accentColorAlt) / 3);
 
-        int cellCount = 0;
-
-        for(int i = 0; i < columns; i++) {
-            LinearLayout layout2 = new LinearLayout(context);
-            layout2.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            layout2.setOrientation(LinearLayout.VERTICAL);
-
-            for(int j = 0; j < rows; j++) {
-                DashboardCell cellLayout = (DashboardCell) View.inflate(context, R.layout.tb_dashboard, null);
-                cellLayout.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-                cellLayout.setBackgroundColor(backgroundTint);
-                cellLayout.setOnClickListener(cellOcl);
-                cellLayout.setOnHoverListener(cellOhl);
-                cellLayout.setFocusable(false);
-
-                TextView empty = cellLayout.findViewById(R.id.empty);
-                empty.setBackgroundColor(accentColorAlt);
-                empty.setTextColor(accentColor);
-
-                Bundle bundle = new Bundle();
-                bundle.putInt(EXTRA_CELL_ID, cellCount);
-
-                cellLayout.setTag(bundle);
-                cells.put(cellCount, cellLayout);
-                cellCount++;
-
-                layout2.addView(cellLayout);
-            }
-
-            layout.addView(layout2);
-        }
-
         appWidgetManager = AppWidgetManager.getInstance(context);
         appWidgetHost = new AppWidgetHost(context, APPWIDGET_HOST_ID);
         appWidgetHost.startListening();
 
+        grid = new GridLayout(context);
+        grid.setColumnCount(columns);
+        grid.setRowCount(rows);
+        grid.setUseDefaultMargins(false);
+        layout.addView(grid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        boolean[][] occupied = new boolean[rows][columns];
+        for(int cellId = 0; cellId < maxSize; cellId++) {
+            int row = cellId / columns;
+            int column = cellId % columns;
+            if(occupied[row][column]) {
+                cells.put(cellId, null);
+                continue;
+            }
+
+            int appWidgetId = pref.getInt(PREF_DASHBOARD_WIDGET_PREFIX + cellId, -1);
+            int spanX = appWidgetId == -1 ? 1 : pref.getInt(generateSpanXPrefKey(cellId), 1);
+            int spanY = appWidgetId == -1 ? 1 : pref.getInt(generateSpanYPrefKey(cellId), 1);
+            if(!isValidSpan(row, column, spanX, spanY, occupied)) {
+                spanX = 1;
+                spanY = 1;
+            }
+
+            DashboardCell cellLayout = (DashboardCell) View.inflate(context, R.layout.tb_dashboard, null);
+            GridLayout.LayoutParams cellParams = new GridLayout.LayoutParams(
+                    GridLayout.spec(row, spanY, 1f),
+                    GridLayout.spec(column, spanX, 1f)
+            );
+            cellParams.width = 0;
+            cellParams.height = 0;
+            int cellMargin = Math.round(4 * context.getResources().getDisplayMetrics().density);
+            cellParams.setMargins(cellMargin, cellMargin, cellMargin, cellMargin);
+            cellLayout.setLayoutParams(cellParams);
+            android.graphics.drawable.GradientDrawable cellBackground =
+                    new android.graphics.drawable.GradientDrawable();
+            cellBackground.setColor(backgroundTint);
+            cellBackground.setCornerRadius(16 * context.getResources().getDisplayMetrics().density);
+            cellLayout.setBackground(cellBackground);
+            cellLayout.setOnClickListener(cellOcl);
+            cellLayout.setOnHoverListener(cellOhl);
+            cellLayout.setFocusable(false);
+
+            TextView empty = cellLayout.findViewById(R.id.empty);
+            empty.setBackgroundColor(accentColorAlt);
+            empty.setTextColor(accentColor);
+
+            Bundle bundle = new Bundle();
+            bundle.putInt(EXTRA_CELL_ID, cellId);
+            bundle.putInt("spanX", spanX);
+            bundle.putInt("spanY", spanY);
+            cellLayout.setTag(bundle);
+            cells.put(cellId, cellLayout);
+            grid.addView(cellLayout, cellParams);
+
+            for(int spanRow = row; spanRow < row + spanY; spanRow++)
+                for(int spanColumn = column; spanColumn < column + spanX; spanColumn++)
+                    occupied[spanRow][spanColumn] = true;
+        }
+
         for(int i = 0; i < maxSize; i++) {
             int appWidgetId = pref.getInt(PREF_DASHBOARD_WIDGET_PREFIX + i, -1);
             if(appWidgetId != -1) {
-                addWidget(appWidgetId, i, false);
+                if(cells.get(i) == null) continue;
+                if(appWidgetManager.getAppWidgetInfo(appWidgetId) != null) {
+                    addWidget(appWidgetId, i, false);
+                } else {
+                    pref.edit().remove(PREF_DASHBOARD_WIDGET_PREFIX + i)
+                            .putBoolean(generateProviderPlaceholderPrefKey(i), true)
+                            .apply();
+                    addPlaceholder(i);
+                }
+            } else if(pref.getString(generateShortcutPrefKey(i), null) != null) {
+                if(cells.get(i) != null)
+                    addShortcut(i, pref.getString(generateShortcutPrefKey(i), null), false);
             } else if(pref.getBoolean(generateProviderPlaceholderPrefKey(i), false)) {
-                addPlaceholder(i);
+                if(cells.get(i) != null)
+                    addPlaceholder(i);
             }
         }
 
-        try {
-            appWidgetHost.stopListening();
-        } catch (Exception ignored) {}
+        boolean hasFloatingWidget = false;
+        for(int i = 0; i < maxSize; i++) {
+            if(pref.getBoolean(generateFloatingPrefKey(i), false)
+                    && pref.getInt(PREF_DASHBOARD_WIDGET_PREFIX + i, -1) != -1) {
+                hasFloatingWidget = true;
+                break;
+            }
+        }
+        if(!hasFloatingWidget) {
+            try {
+                appWidgetHost.stopListening();
+            } catch (Exception ignored) {}
+        }
 
         U.registerReceiver(context, toggleReceiver, ACTION_TOGGLE_DASHBOARD);
         U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
@@ -334,7 +399,7 @@ public class DashboardController extends UIController {
                 final DashboardCell cellLayout = cells.get(i);
                 final AppWidgetHostView hostView = widgets.get(i);
 
-                if(hostView != null) {
+                if(hostView != null && cellLayout != null && floatingWidgets.get(i) == null) {
                     try {
                         context.getPackageManager().getApplicationInfo(hostView.getAppWidgetInfo().provider.getPackageName(), 0);
                         hostView.post(() -> {
@@ -372,7 +437,8 @@ public class DashboardController extends UIController {
 
             for(int i = 0; i < maxSize; i++) {
                 FrameLayout frameLayout = cells.get(i);
-                frameLayout.findViewById(R.id.empty).setVisibility(View.GONE);
+                if(frameLayout != null)
+                    frameLayout.findViewById(R.id.empty).setVisibility(View.GONE);
             }
 
             previouslySelectedCell = -1;
@@ -392,9 +458,11 @@ public class DashboardController extends UIController {
     }
 
     private void fadeOut(final boolean sendIntent) {
-        try {
-            appWidgetHost.stopListening();
-        } catch (Exception ignored) {}
+        if(floatingWidgets.size() == 0) {
+            try {
+                appWidgetHost.stopListening();
+            } catch (Exception ignored) {}
+        }
 
         DashboardHelper.getInstance().setDashboardOpen(false);
 
@@ -416,6 +484,7 @@ public class DashboardController extends UIController {
     @Override
     public void onRecreateHost(UIHost host) {
         if(layout != null) {
+            removeFloatingWidgets();
             try {
                 host.removeView(layout);
             } catch (IllegalArgumentException ignored) {}
@@ -433,6 +502,7 @@ public class DashboardController extends UIController {
 
     @Override
     public void onDestroyHost(UIHost host) {
+        removeFloatingWidgets();
         if(layout != null) {
             try {
                 host.removeView(layout);
@@ -462,13 +532,14 @@ public class DashboardController extends UIController {
         Bundle bundle = (Bundle) view.getTag();
         int cellId = bundle.getInt(EXTRA_CELL_ID);
         int appWidgetId = bundle.getInt(EXTRA_APPWIDGET_ID, -1);
+        String componentName = bundle.getString(EXTRA_COMPONENT_NAME);
 
-        int currentlySelectedCell = appWidgetId == -1 ? cellId : -1;
+        int currentlySelectedCell = appWidgetId == -1 && componentName == null ? cellId : -1;
 
         SharedPreferences pref = U.getSharedPreferences(context);
         boolean shouldShowPlaceholder =
                 pref.getBoolean(generateProviderPlaceholderPrefKey(cellId), false);
-        if(isActualClick && ((appWidgetId == -1 && currentlySelectedCell == previouslySelectedCell) || shouldShowPlaceholder)) {
+        if(isActualClick && ((currentlySelectedCell != -1 && currentlySelectedCell == previouslySelectedCell) || shouldShowPlaceholder)) {
             fadeOut(false);
 
             FrameLayout frameLayout = cells.get(currentlySelectedCell);
@@ -487,7 +558,8 @@ public class DashboardController extends UIController {
         } else {
             for(int i = 0; i < maxSize; i++) {
                 FrameLayout frameLayout = cells.get(i);
-                frameLayout.findViewById(R.id.empty).setVisibility(i == currentlySelectedCell && !shouldShowPlaceholder ? View.VISIBLE : View.GONE);
+                if(frameLayout != null)
+                    frameLayout.findViewById(R.id.empty).setVisibility(i == currentlySelectedCell && !shouldShowPlaceholder ? View.VISIBLE : View.GONE);
             }
 
             previouslySelectedCell = currentlySelectedCell;
@@ -502,6 +574,83 @@ public class DashboardController extends UIController {
     @VisibleForTesting
     String generateProviderPlaceholderPrefKey(int cellId) {
         return PREF_DASHBOARD_WIDGET_PREFIX + cellId + PREF_DASHBOARD_WIDGET_PLACEHOLDER_SUFFIX;
+    }
+
+    private String generateShortcutPrefKey(int cellId) {
+        return PREF_DASHBOARD_WIDGET_PREFIX + cellId + PREF_DASHBOARD_WIDGET_SHORTCUT_SUFFIX;
+    }
+
+    private String generateSpanXPrefKey(int cellId) {
+        return PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_span_x";
+    }
+
+    private String generateSpanYPrefKey(int cellId) {
+        return PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_span_y";
+    }
+
+    private String generateFloatingPrefKey(int cellId) {
+        return PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_floating";
+    }
+
+    private void attachFloatingWidget(int cellId) {
+        AppWidgetHostView hostView = widgets.get(cellId);
+        if(hostView == null || floatingWidgets.get(cellId) != null) return;
+
+        ViewParent parent = hostView.getParent();
+        if(parent instanceof ViewGroup)
+            ((ViewGroup) parent).removeView(hostView);
+
+        Point displaySize = new Point();
+        WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        windowManager.getDefaultDisplay().getSize(displaySize);
+
+        int row = cellId / columns;
+        int column = cellId % columns;
+        SharedPreferences pref = U.getSharedPreferences(context);
+        Bundle cellTag = (Bundle) cells.get(cellId).getTag();
+        int spanX = cellTag.getInt("spanX", 1);
+        int spanY = cellTag.getInt("spanY", 1);
+        int width = Math.max(1, displaySize.x * spanX / columns);
+        int height = Math.max(1, displaySize.y * spanY / rows);
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                width,
+                height,
+                U.getOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+        );
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        params.x = column * displaySize.x / columns;
+        params.y = row * displaySize.y / rows;
+
+        windowManager.addView(hostView, params);
+        floatingWidgets.put(cellId, hostView);
+    }
+
+    private void removeFloatingWidgets() {
+        WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        for(int i = 0; i < floatingWidgets.size(); i++) {
+            AppWidgetHostView hostView = floatingWidgets.valueAt(i);
+            try {
+                windowManager.removeView(hostView);
+            } catch(IllegalArgumentException ignored) {}
+        }
+        floatingWidgets.clear();
+    }
+
+    private boolean isValidSpan(int row, int column, int spanX, int spanY, boolean[][] occupied) {
+        if(spanX < 1 || spanY < 1 || spanX > columns || spanY > rows
+                || column + spanX > columns || row + spanY > rows)
+            return false;
+
+        for(int spanRow = row; spanRow < row + spanY; spanRow++)
+            for(int spanColumn = column; spanColumn < column + spanX; spanColumn++)
+                if(occupied[spanRow][spanColumn])
+                    return false;
+
+        return true;
     }
 
     @VisibleForTesting
@@ -546,12 +695,20 @@ public class DashboardController extends UIController {
             int appWidgetId = intent.getExtras().getInt(EXTRA_APPWIDGET_ID, -1);
             int cellId = intent.getExtras().getInt(EXTRA_CELL_ID, -1);
 
-            addWidget(appWidgetId, cellId, true);
+            if(intent.hasExtra(EXTRA_COMPONENT_NAME)) {
+                addShortcut(cellId, intent.getStringExtra(EXTRA_COMPONENT_NAME), true);
+            } else {
+                addWidget(appWidgetId, cellId, true);
+            }
         }
     }
 
     private void addWidget(int appWidgetId, int cellId, boolean shouldSave) {
         AppWidgetProviderInfo appWidgetInfo = appWidgetManager.getAppWidgetInfo(appWidgetId);
+        if(appWidgetInfo == null || cells.get(cellId) == null) {
+            appWidgetHost.deleteAppWidgetId(appWidgetId);
+            return;
+        }
 
         final DashboardCell cellLayout = cells.get(cellId);
         final AppWidgetHostView hostView = appWidgetHost.createView(context, appWidgetId, appWidgetInfo);
@@ -581,6 +738,10 @@ public class DashboardController extends UIController {
         }
 
         U.newHandler().post(() -> {
+            if(U.getSharedPreferences(context).getBoolean(generateFloatingPrefKey(cellId), false)) {
+                attachFloatingWidget(cellId);
+                return;
+            }
             ViewGroup.LayoutParams params = hostView.getLayoutParams();
             params.width = cellLayout.getWidth();
             params.height = cellLayout.getHeight();
@@ -602,17 +763,94 @@ public class DashboardController extends UIController {
                 appWidgetInfo.provider.flattenToString()
         );
         editor.remove(generateProviderPlaceholderPrefKey(cellId));
+        editor.remove(generateShortcutPrefKey(cellId));
         editor.apply();
+    }
+
+    private void addShortcut(int cellId, String flattenedComponent, boolean shouldSave) {
+        DashboardCell cellLayout = cells.get(cellId);
+        if(cellLayout == null || flattenedComponent == null) return;
+
+        ComponentName componentName = ComponentName.unflattenFromString(flattenedComponent);
+        if(componentName == null) return;
+
+        LauncherApps launcherApps =
+                (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+        LauncherActivityInfo info = null;
+        for(LauncherActivityInfo candidate :
+                launcherApps.getActivityList(componentName.getPackageName(), Process.myUserHandle())) {
+            if(candidate.getComponentName().equals(componentName)) {
+                info = candidate;
+                break;
+            }
+        }
+        if(info == null) {
+            U.getSharedPreferences(context).edit()
+                    .remove(generateShortcutPrefKey(cellId))
+                    .apply();
+            return;
+        }
+
+        LinearLayout content = cellLayout.findViewById(R.id.dashboard);
+        LinearLayout shortcut = new LinearLayout(context);
+        shortcut.setGravity(Gravity.CENTER);
+        shortcut.setOrientation(LinearLayout.VERTICAL);
+        shortcut.setPadding(16, 16, 16, 16);
+
+        ImageView icon = new ImageView(context);
+        icon.setImageDrawable(info.getIcon(0));
+        int iconSize = Math.round(64 * context.getResources().getDisplayMetrics().density);
+        shortcut.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
+
+        TextView label = new TextView(context);
+        label.setText(info.getLabel());
+        label.setGravity(Gravity.CENTER);
+        shortcut.addView(label);
+        content.addView(shortcut, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        Intent launchIntent = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(componentName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        shortcut.setOnClickListener(v -> context.startActivity(launchIntent));
+        cellLayout.setOnLongClickListener(olcl);
+        cellLayout.setOnGenericMotionListener(ogml);
+        cellLayout.setOnInterceptedLongPressListener(listener);
+
+        Bundle tag = (Bundle) cellLayout.getTag();
+        tag.putString(EXTRA_COMPONENT_NAME, flattenedComponent);
+        cellLayout.setTag(tag);
+
+        if(shouldSave) {
+            U.getSharedPreferences(context).edit()
+                    .putString(generateShortcutPrefKey(cellId), flattenedComponent)
+                    .apply();
+        }
     }
 
     private void removeWidget(int cellId, boolean tempRemove) {
         widgets.remove(cellId);
+        AppWidgetHostView floatingWidget = floatingWidgets.get(cellId);
+        if(floatingWidget != null) {
+            try {
+                ((WindowManager) context.getSystemService(Context.WINDOW_SERVICE))
+                        .removeView(floatingWidget);
+            } catch(IllegalArgumentException ignored) {}
+            floatingWidgets.remove(cellId);
+        }
 
         DashboardCell cellLayout = cells.get(cellId);
+        if(cellLayout == null) return;
         Bundle bundle = (Bundle) cellLayout.getTag();
 
-        appWidgetHost.deleteAppWidgetId(bundle.getInt(EXTRA_APPWIDGET_ID));
+        int appWidgetId = bundle.getInt(EXTRA_APPWIDGET_ID, -1);
+        if(appWidgetId != -1)
+            appWidgetHost.deleteAppWidgetId(appWidgetId);
         bundle.remove(EXTRA_APPWIDGET_ID);
+        bundle.remove(EXTRA_COMPONENT_NAME);
 
         LinearLayout linearLayout = cellLayout.findViewById(R.id.dashboard);
         linearLayout.removeAllViews();
@@ -627,6 +865,10 @@ public class DashboardController extends UIController {
         SharedPreferences pref = U.getSharedPreferences(context);
         SharedPreferences.Editor editor = pref.edit();
         editor.remove(PREF_DASHBOARD_WIDGET_PREFIX + cellId);
+        editor.remove(generateShortcutPrefKey(cellId));
+        editor.remove(generateSpanXPrefKey(cellId));
+        editor.remove(generateSpanYPrefKey(cellId));
+        editor.remove(generateFloatingPrefKey(cellId));
 
         if(tempRemove) {
             editor.putBoolean(generateProviderPlaceholderPrefKey(cellId), true);
@@ -642,7 +884,7 @@ public class DashboardController extends UIController {
         SharedPreferences pref = U.getSharedPreferences(context);
         String providerName = pref.getString(generateProviderPrefKey(cellId), PREF_DEFAULT_NULL);
 
-        if(!providerName.equals(PREF_DEFAULT_NULL)) {
+        if(providerName != null && !providerName.equals(PREF_DEFAULT_NULL)) {
             ImageView imageView = placeholder.findViewById(R.id.placeholder_image);
             ComponentName componentName = ComponentName.unflattenFromString(providerName);
 

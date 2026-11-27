@@ -37,6 +37,16 @@
         android:key="accent_color_pref"
         android:title="@string/tb_pref_title_accent_color" />
 
+    <Preference
+        android:key="start_menu_size"
+        android:title="@string/tb_start_menu_size"
+        android:summary="@string/tb_custom_size_summary" />
+
+    <Preference
+        android:key="taskbar_size"
+        android:title="@string/tb_taskbar_size"
+        android:summary="@string/tb_custom_size_summary" />
+
     <ListPreference
         android:defaultValue="default"
         android:entries="@array/tb_pref_start_button_image_list"

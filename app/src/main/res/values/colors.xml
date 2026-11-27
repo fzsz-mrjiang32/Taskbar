@@ -15,16 +15,16 @@
 -->
 
 <resources>
-    <color name="tb_colorPrimary">#3F51B5</color> <!-- Indigo 500 -->
-    <color name="tb_colorPrimaryDark">#303F9F</color> <!-- Indigo 700 -->
-    <color name="tb_colorAccent">#FF7043</color> <!-- Deep Orange 400 -->
+    <color name="tb_colorPrimary">#6750A4</color>
+    <color name="tb_colorPrimaryDark">#4F378B</color>
+    <color name="tb_colorAccent">#6750A4</color>
 
-    <color name="tb_text_color">#757575</color>
-    <color name="tb_text_color_dark">#BEBEBE</color>
-    <color name="tb_start_menu_background">#FAFAFA</color>
-    <color name="tb_start_menu_background_dark">#303030</color>
-    <color name="tb_main_activity_background">#F0F0F0</color>
-    <color name="tb_main_activity_background_dark">#252525</color>
+    <color name="tb_text_color">#49454F</color>
+    <color name="tb_text_color_dark">#E6E0E9</color>
+    <color name="tb_start_menu_background">#F7F2FA</color>
+    <color name="tb_start_menu_background_dark">#211F26</color>
+    <color name="tb_main_activity_background">#F7F2FA</color>
+    <color name="tb_main_activity_background_dark">#141218</color>
     <color name="tb_settings_icon_color">#000000</color>
     <color name="tb_settings_icon_color_dark">#FFFFFF</color>
 

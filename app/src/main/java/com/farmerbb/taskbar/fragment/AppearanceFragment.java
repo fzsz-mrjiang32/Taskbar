@@ -31,6 +31,8 @@ import android.view.View;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.EditText;
+import android.view.inputmethod.InputMethodManager;
 
 import com.farmerbb.taskbar.R;
 import com.farmerbb.taskbar.activity.IconPackActivity;
@@ -57,6 +59,8 @@ public class AppearanceFragment extends SettingsFragment {
         findPreference(PREF_RESET_COLORS).setOnPreferenceClickListener(this);
         findPreference(PREF_BACKGROUND_TINT_PREF).setOnPreferenceClickListener(this);
         findPreference(PREF_ACCENT_COLOR_PREF).setOnPreferenceClickListener(this);
+        findPreference(PREF_START_MENU_SIZE).setOnPreferenceClickListener(this);
+        findPreference(PREF_TASKBAR_SIZE).setOnPreferenceClickListener(this);
 
         if(U.isAndroidGeneric(getActivity())) {
             String[] array = getResources().getStringArray(R.array.tb_pref_start_button_image_list);
@@ -80,6 +84,8 @@ public class AppearanceFragment extends SettingsFragment {
 
         findPreference(PREF_BACKGROUND_TINT_PREF).setSummary("#" + String.format("%08x", U.getBackgroundTint(getActivity())).toUpperCase());
         findPreference(PREF_ACCENT_COLOR_PREF).setSummary("#" + String.format("%08x", U.getAccentColor(getActivity())).toUpperCase());
+        updateSizeSummary(PREF_START_MENU_SIZE);
+        updateSizeSummary(PREF_TASKBAR_SIZE);
     }
 
     @Override
@@ -96,6 +102,8 @@ public class AppearanceFragment extends SettingsFragment {
     @Override
     public void onResume() {
         super.onResume();
+        updateSizeSummary(PREF_START_MENU_SIZE);
+        updateSizeSummary(PREF_TASKBAR_SIZE);
 
         Preference iconPackListPref = findPreference(PREF_ICON_PACK_LIST);
         if(iconPackListPref != null) {
@@ -155,9 +163,93 @@ public class AppearanceFragment extends SettingsFragment {
             case PREF_ACCENT_COLOR_PREF:
                 showColorPicker(ColorPickerType.ACCENT_COLOR);
                 break;
+            case PREF_START_MENU_SIZE:
+                showSizePicker(PREF_START_MENU_SIZE);
+                break;
+            case PREF_TASKBAR_SIZE:
+                showSizePicker(PREF_TASKBAR_SIZE);
+                break;
         }
-
         return super.onPreferenceClick(p);
+    }
+
+    private void showSizePicker(String key) {
+        boolean isStartMenu = PREF_START_MENU_SIZE.equals(key);
+        String widthKey = isStartMenu ? PREF_START_MENU_CUSTOM_WIDTH : PREF_TASKBAR_CUSTOM_WIDTH;
+        String heightKey = isStartMenu ? PREF_START_MENU_CUSTOM_HEIGHT : PREF_TASKBAR_CUSTOM_HEIGHT;
+        int defaultWidth = isStartMenu ? 180 : 480;
+        int defaultHeight = isStartMenu ? 240 : 60;
+
+        View dialogLayout = View.inflate(getActivity(), R.layout.tb_custom_size_dialog, null);
+        EditText width = dialogLayout.findViewById(R.id.width);
+        EditText height = dialogLayout.findViewById(R.id.height);
+        width.setText(Integer.toString(U.getSharedPreferences(getActivity())
+                .getInt(widthKey, defaultWidth)));
+        height.setText(Integer.toString(U.getSharedPreferences(getActivity())
+                .getInt(heightKey, defaultHeight)));
+
+        AlertDialog dialog = new AlertDialog.Builder(getActivity())
+                .setTitle(isStartMenu ? R.string.tb_start_menu_size : R.string.tb_taskbar_size)
+                .setView(dialogLayout)
+                .setPositiveButton(R.string.tb_action_ok, (ignored, which) -> {
+                    int widthValue = parseSize(width);
+                    int heightValue = parseSize(height);
+                    int maxWidth = isStartMenu ? 720 : 2000;
+                    int minHeight = isStartMenu ? 120 : 40;
+                    int maxHeight = isStartMenu ? 1000 : 300;
+
+                    if(widthValue < 120 || widthValue > maxWidth
+                            || heightValue < minHeight || heightValue > maxHeight) {
+                        U.showToast(getActivity(), R.string.tb_invalid_custom_size);
+                        return;
+                    }
+
+                    U.getSharedPreferences(getActivity()).edit()
+                            .putInt(widthKey, widthValue)
+                            .putInt(heightKey, heightValue)
+                            .apply();
+                    updateSizeSummary(key);
+                    U.restartTaskbar(getActivity());
+                })
+                .setNegativeButton(R.string.tb_action_cancel, null)
+                .setNeutralButton(R.string.tb_use_default, (ignored, which) -> {
+                    U.getSharedPreferences(getActivity()).edit()
+                            .remove(widthKey)
+                            .remove(heightKey)
+                            .apply();
+                    updateSizeSummary(key);
+                    U.restartTaskbar(getActivity());
+                })
+                .create();
+        dialog.setOnShowListener(ignored -> U.newHandler().post(() -> {
+            width.requestFocus();
+            InputMethodManager imm = (InputMethodManager) getActivity()
+                    .getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            imm.showSoftInput(width, InputMethodManager.SHOW_IMPLICIT);
+        }));
+        dialog.show();
+    }
+
+    private int parseSize(EditText editText) {
+        try {
+            return Integer.parseInt(editText.getText().toString());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private void updateSizeSummary(String key) {
+        if(findPreference(key) == null) return;
+        boolean isStartMenu = PREF_START_MENU_SIZE.equals(key);
+        int width = U.getSharedPreferences(getActivity()).getInt(
+                isStartMenu ? PREF_START_MENU_CUSTOM_WIDTH : PREF_TASKBAR_CUSTOM_WIDTH,
+                isStartMenu ? 180 : 480
+        );
+        int height = U.getSharedPreferences(getActivity()).getInt(
+                isStartMenu ? PREF_START_MENU_CUSTOM_HEIGHT : PREF_TASKBAR_CUSTOM_HEIGHT,
+                isStartMenu ? 240 : 60
+        );
+        findPreference(key).setSummary(getString(R.string.tb_custom_size_value, width, height));
     }
 
     @Override

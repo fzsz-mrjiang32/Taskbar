@@ -29,6 +29,7 @@ import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -197,6 +198,19 @@ public class StartMenuController extends UIController {
         layout.setAlpha(0);
 
         startMenu = layout.findViewById(R.id.start_menu);
+        float density = context.getResources().getDisplayMetrics().density;
+        int menuWidth = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_WIDTH, 180) * density);
+        int menuHeight = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
+        ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
+        startMenuParams.width = menuWidth;
+        startMenuParams.height = menuHeight;
+        startMenu.setLayoutParams(startMenuParams);
+
+        GradientDrawable menuBackground = new GradientDrawable();
+        menuBackground.setColor(U.getBackgroundTint(context));
+        menuBackground.setCornerRadius(20 * density);
+        layout.setBackground(menuBackground);
+        layout.setClipToOutline(true);
 
         if((shouldShowSearchBox && !hasHardwareKeyboard) || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1)
             layout.viewHandlesBackButton();
@@ -216,9 +230,9 @@ public class StartMenuController extends UIController {
         boolean isGrid = pref.getString(PREF_START_MENU_LAYOUT, "grid").equals("grid");
 
         if(isGrid) {
-            ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
-            startMenuParams.width = (int) (startMenuParams.width * (columns / 3f));
-            startMenu.setLayoutParams(startMenuParams);
+            ViewGroup.LayoutParams gridParams = startMenu.getLayoutParams();
+            gridParams.width = (int) (gridParams.width * (columns / 3f));
+            startMenu.setLayoutParams(gridParams);
         }
 
         searchView = layout.findViewById(R.id.search);
@@ -325,13 +339,16 @@ public class StartMenuController extends UIController {
             });
 
             View childLayout = layout.findViewById(R.id.search_view_child_layout);
+            ViewGroup.LayoutParams childLayoutParams = childLayout.getLayoutParams();
+            childLayoutParams.width = menuWidth;
+            childLayout.setLayoutParams(childLayoutParams);
             if(pref.getBoolean(PREF_TRANSPARENT_START_MENU, false))
                 childLayout.setBackgroundColor(0);
 
             if(isGrid) {
-                ViewGroup.LayoutParams childLayoutParams = childLayout.getLayoutParams();
-                childLayoutParams.width = (int) (childLayoutParams.width * (columns / 3f));
-                childLayout.setLayoutParams(childLayoutParams);
+                ViewGroup.LayoutParams gridSearchParams = childLayout.getLayoutParams();
+                gridSearchParams.width = (int) (gridSearchParams.width * (columns / 3f));
+                childLayout.setLayoutParams(gridSearchParams);
             }
         } else
             searchViewLayout.setVisibility(View.GONE);

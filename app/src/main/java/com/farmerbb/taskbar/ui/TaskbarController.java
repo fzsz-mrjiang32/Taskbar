@@ -39,6 +39,7 @@ import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
@@ -260,6 +261,11 @@ public class TaskbarController extends UIController {
 
         // Initialize views
         SharedPreferences pref = U.getSharedPreferences(context);
+        float density = context.getResources().getDisplayMetrics().density;
+        final int taskbarWidth = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
+        final int taskbarHeight = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density);
+        params.width = taskbarWidth;
+        params.height = taskbarHeight;
         boolean altButtonConfig = pref.getBoolean(PREF_ALT_BUTTON_CONFIG, false);
 
         layout = (LinearLayout) LayoutInflater.from(U.wrapContext(context)).inflate(layoutId, null);
@@ -268,6 +274,9 @@ public class TaskbarController extends UIController {
 
         int backgroundTint = U.getBackgroundTint(context);
         int accentColor = U.getAccentColor(context);
+        layout.setMinimumWidth(taskbarWidth);
+        layout.setMinimumHeight(taskbarHeight);
+        layout.setGravity(Gravity.CENTER);
 
         if(altButtonConfig) {
             space = layout.findViewById(R.id.space_alt);
@@ -333,7 +342,10 @@ public class TaskbarController extends UIController {
             drawSysTray(context, layoutId, layout);
         }
 
-        layout.setBackgroundColor(backgroundTint);
+        GradientDrawable taskbarBackground = new GradientDrawable();
+        taskbarBackground.setColor(backgroundTint);
+        taskbarBackground.setCornerRadius(24 * density);
+        layout.setBackground(taskbarBackground);
         layout.findViewById(R.id.divider).setBackgroundColor(
                 pref.getBoolean(PREF_CENTERED_ICONS, false) ? 0 : accentColor
         );
@@ -376,11 +388,11 @@ public class TaskbarController extends UIController {
             if(TaskbarPosition.isVertical(context)) {
                 newParams = matchParent
                         ? params.updateHeight(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateHeight(WindowManager.LayoutParams.WRAP_CONTENT);
+                        : params.updateHeight(taskbarHeight);
             } else {
                 newParams = matchParent
                         ? params.updateWidth(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateWidth(WindowManager.LayoutParams.WRAP_CONTENT);
+                        : params.updateWidth(taskbarWidth);
             }
 
             try {

@@ -25,22 +25,34 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.view.KeyEvent;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.farmerbb.taskbar.R;
 import com.farmerbb.taskbar.helper.DashboardHelper;
 import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.helper.LauncherHelper;
 import com.farmerbb.taskbar.util.U;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 
 import static com.farmerbb.taskbar.util.Constants.*;
 
@@ -63,20 +75,7 @@ public class DashboardActivity extends Activity {
             mAppWidgetManager = AppWidgetManager.getInstance(context);
             mAppWidgetHost = new AppWidgetHost(context, intent.getIntExtra(EXTRA_APPWIDGET_ID, -1));
             cellId = intent.getIntExtra(EXTRA_CELL_ID, -1);
-
-            int appWidgetId = mAppWidgetHost.allocateAppWidgetId();
-            Intent pickIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
-            pickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-
-            try {
-                startActivityForResult(pickIntent, REQUEST_PICK_APPWIDGET);
-                U.sendBroadcast(DashboardActivity.this, ACTION_TEMP_HIDE_TASKBAR);
-            } catch (ActivityNotFoundException e) {
-                U.showToast(DashboardActivity.this, R.string.tb_lock_device_not_supported);
-                finish();
-            }
-
-            shouldFinish = false;
+            showAddChoice();
         }
     };
 
@@ -85,26 +84,33 @@ public class DashboardActivity extends Activity {
         public void onReceive(final Context context, Intent intent) {
             cellId = intent.getIntExtra(EXTRA_CELL_ID, -1);
 
-            AlertDialog.Builder builder = new AlertDialog.Builder(DashboardActivity.this);
-            builder.setTitle(R.string.tb_remove_widget)
-                    .setMessage(R.string.tb_are_you_sure)
-                    .setNegativeButton(R.string.tb_action_cancel, (dialog, which) -> {
-                        U.sendBroadcast(DashboardActivity.this, ACTION_REMOVE_WIDGET_COMPLETED);
-
-                        shouldFinish = true;
-                    })
-                    .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
-                        Intent intent1 = new Intent(ACTION_REMOVE_WIDGET_COMPLETED);
-                        intent1.putExtra(EXTRA_CELL_ID, cellId);
-                        U.sendBroadcast(DashboardActivity.this, intent1);
-
-                        shouldFinish = true;
-                    });
-
-            AlertDialog dialog = builder.create();
-            dialog.show();
-            dialog.setCancelable(false);
-
+            SharedPreferences pref = U.getSharedPreferences(DashboardActivity.this);
+            if(pref.getInt(PREF_DASHBOARD_WIDGET_PREFIX + cellId, -1) != -1) {
+                boolean isFloating = pref.getBoolean(
+                        PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_floating",
+                        false
+                );
+                new AlertDialog.Builder(DashboardActivity.this)
+                        .setTitle(R.string.tb_remove_widget)
+                        .setItems(new CharSequence[]{
+                                getString(R.string.tb_widget_resize),
+                                getString(isFloating
+                                        ? R.string.tb_widget_stop_floating
+                                        : R.string.tb_widget_make_floating),
+                                getString(R.string.tb_remove_widget)
+                        }, (dialog, which) -> {
+                            if(which == 0)
+                                showWidgetSizes();
+                            else if(which == 1)
+                                toggleWidgetFloating();
+                            else
+                                confirmRemoveWidget();
+                        })
+                        .setNegativeButton(R.string.tb_action_cancel, null)
+                        .show();
+            } else {
+                confirmRemoveWidget();
+            }
             shouldFinish = false;
         }
     };
@@ -143,6 +149,143 @@ public class DashboardActivity extends Activity {
         U.registerReceiver(this, finishReceiver, ACTION_DASHBOARD_DISAPPEARING);
 
         if(!DashboardHelper.getInstance().isDashboardOpen()) finish();
+    }
+
+    private void showAddChoice() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.tb_click_to_add_widget)
+                .setItems(new CharSequence[]{
+                        getString(R.string.tb_add_dashboard_widget),
+                        getString(R.string.tb_add_dashboard_shortcut)
+                }, (dialog, which) -> {
+                    if(which == 0)
+                        startWidgetPicker();
+                    else
+                        showShortcutPicker();
+                })
+                .setOnCancelListener(dialog -> shouldFinish = true)
+                .show();
+        shouldFinish = false;
+    }
+
+    private void startWidgetPicker() {
+        int appWidgetId = mAppWidgetHost.allocateAppWidgetId();
+        Intent pickIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
+        pickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+
+        try {
+            startActivityForResult(pickIntent, REQUEST_PICK_APPWIDGET);
+            U.sendBroadcast(this, ACTION_TEMP_HIDE_TASKBAR);
+        } catch(ActivityNotFoundException e) {
+            mAppWidgetHost.deleteAppWidgetId(appWidgetId);
+            U.showToast(this, R.string.tb_lock_device_not_supported);
+            finish();
+        }
+    }
+
+    private void showShortcutPicker() {
+        LauncherApps launcherApps =
+                (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
+        List<LauncherActivityInfo> activities = new ArrayList<>(
+                launcherApps.getActivityList(null, Process.myUserHandle())
+        );
+        Collections.sort(activities, Comparator.comparing(
+                info -> info.getLabel().toString(),
+                String.CASE_INSENSITIVE_ORDER
+        ));
+
+        if(activities.isEmpty()) {
+            U.showToast(this, R.string.tb_nothing_to_see_here);
+            shouldFinish = true;
+            return;
+        }
+
+        ArrayAdapter<LauncherActivityInfo> adapter = new ArrayAdapter<LauncherActivityInfo>(
+                this,
+                android.R.layout.select_dialog_item,
+                activities
+        ) {
+            @Override
+            public android.view.View getView(int position,
+                                            android.view.View convertView,
+                                            android.view.ViewGroup parent) {
+                TextView view = convertView instanceof TextView
+                        ? (TextView) convertView
+                        : new TextView(DashboardActivity.this);
+                LauncherActivityInfo info = getItem(position);
+                float density = getResources().getDisplayMetrics().density;
+                view.setText(info.getLabel());
+                view.setGravity(Gravity.CENTER_VERTICAL);
+                view.setPadding(Math.round(16 * density), Math.round(8 * density),
+                        Math.round(16 * density), Math.round(8 * density));
+                view.setCompoundDrawablesWithIntrinsicBounds(info.getIcon(0), null, null, null);
+                view.setCompoundDrawablePadding(Math.round(16 * density));
+                view.setMinHeight(Math.round(56 * density));
+                return view;
+            }
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.tb_add_dashboard_shortcut)
+                .setAdapter(adapter, (dialog, which) -> {
+                    ComponentName component = activities.get(which).getComponentName();
+                    Intent completed = new Intent(ACTION_ADD_WIDGET_COMPLETED);
+                    completed.putExtra(EXTRA_APPWIDGET_ID, -1);
+                    completed.putExtra(EXTRA_CELL_ID, cellId);
+                    completed.putExtra(EXTRA_COMPONENT_NAME, component.flattenToString());
+                    U.sendBroadcast(this, completed);
+                    U.sendBroadcast(this, ACTION_TEMP_SHOW_TASKBAR);
+                    shouldFinish = true;
+                    finish();
+                })
+                .setOnCancelListener(dialog -> shouldFinish = true)
+                .show();
+    }
+
+    private void showWidgetSizes() {
+        String[] spanValues = getResources().getStringArray(R.array.tb_widget_size_spans);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.tb_widget_size)
+                .setItems(R.array.tb_widget_sizes, (dialog, which) -> {
+                    String[] span = spanValues[which].split(",");
+                    U.getSharedPreferences(this).edit()
+                            .putInt(PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_span_x",
+                                    Integer.parseInt(span[0]))
+                            .putInt(PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_span_y",
+                                    Integer.parseInt(span[1]))
+                            .apply();
+                    U.restartTaskbar(this);
+                    shouldFinish = true;
+                    finish();
+                })
+                .setOnCancelListener(dialog -> shouldFinish = true)
+                .show();
+    }
+
+    private void toggleWidgetFloating() {
+        String key = PREF_DASHBOARD_WIDGET_PREFIX + cellId + "_floating";
+        SharedPreferences pref = U.getSharedPreferences(this);
+        pref.edit().putBoolean(key, !pref.getBoolean(key, false)).apply();
+        U.restartTaskbar(this);
+        shouldFinish = true;
+        finish();
+    }
+
+    private void confirmRemoveWidget() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.tb_remove_widget)
+                .setMessage(R.string.tb_are_you_sure)
+                .setNegativeButton(R.string.tb_action_cancel, (dialog, which) -> {
+                    U.sendBroadcast(this, ACTION_REMOVE_WIDGET_COMPLETED);
+                    shouldFinish = true;
+                })
+                .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
+                    Intent removeIntent = new Intent(ACTION_REMOVE_WIDGET_COMPLETED);
+                    removeIntent.putExtra(EXTRA_CELL_ID, cellId);
+                    U.sendBroadcast(this, removeIntent);
+                    shouldFinish = true;
+                })
+                .show();
     }
 
     @Override

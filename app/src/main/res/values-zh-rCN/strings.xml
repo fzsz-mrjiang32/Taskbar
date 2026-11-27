@@ -270,8 +270,39 @@
 
     <string name="tb_pref_header_appearance">外观</string>
     <string name="tb_dashboard">启用小部件支持</string>
-    <string name="tb_dashboard_description">添加小部件按钮以便点按时显示 任务栏</string>
+    <string name="tb_dashboard_description">添加小部件按钮，以便打开桌面小部件面板</string>
     <string name="tb_dashboard_grid_size">小部件面板网格大小</string>
+    <string name="tb_dashboard_reset">重置小部件面板</string>
+    <string name="tb_dashboard_reset_description">移除所有小部件并重置面板布局</string>
+    <string name="tb_start_menu_size">开始菜单尺寸</string>
+    <string name="tb_taskbar_size">任务栏尺寸</string>
+    <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>
+    <string name="tb_custom_size_value">%1$d dp × %2$d dp</string>
+    <string name="tb_width">宽度（dp）</string>
+    <string name="tb_height">高度（dp）</string>
+    <string name="tb_widget_size">小部件大小</string>
+    <string name="tb_widget_resize">调整小部件大小</string>
+    <string name="tb_widget_make_floating">保持悬浮</string>
+    <string name="tb_widget_stop_floating">停止悬浮</string>
+    <string-array name="tb_widget_sizes">
+        <item>1 × 1</item>
+        <item>1 × 2</item>
+        <item>2 × 1</item>
+        <item>2 × 2</item>
+        <item>3 × 2</item>
+        <item>4 × 4</item>
+    </string-array>
+    <string-array name="tb_widget_size_spans">
+        <item>1,1</item>
+        <item>1,2</item>
+        <item>2,1</item>
+        <item>2,2</item>
+        <item>3,2</item>
+        <item>4,4</item>
+    </string-array>
+    <string name="tb_add_dashboard_widget">小部件</string>
+    <string name="tb_add_dashboard_shortcut">应用快捷方式</string>
+    <string name="tb_invalid_custom_size">尺寸超出支持范围</string>
 
     <string name="tb_click_to_add_widget">点击添加小部件</string>
     <string name="tb_remove_widget">移除小部件</string>
@@ -397,7 +428,7 @@
     <string name="tb_powered_by_taskbar">由 任务栏 大力支持</string>
 
     <string name="tb_manage_app_data">管理应用数据</string>
-    <string name="tb_manage_app_data_description">@string/tb_clear_pinned_apps</string>
+    <string name="tb_manage_app_data_description">备份或恢复设置（包括小部件布局和尺寸），或重置应用偏好</string>
     <string name="tb_backup_settings">备份设置到文件&#8230;</string>
     <string name="tb_restore_settings">从文件还原设置&#8230;</string>
     <string name="tb_backup_successful">备份成功</string>

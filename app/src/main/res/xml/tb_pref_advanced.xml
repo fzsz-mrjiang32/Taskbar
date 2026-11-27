@@ -39,6 +39,12 @@
         android:title="@string/tb_dashboard_grid_size" />
 
     <Preference
+        android:key="dashboard_reset"
+        android:dependency="dashboard"
+        android:title="@string/tb_dashboard_reset"
+        android:summary="@string/tb_dashboard_reset_description" />
+
+    <Preference
         android:key="navigation_bar_buttons"
         android:title="@string/tb_navigation_bar_buttons"
         android:summary="@string/tb_navigation_bar_buttons_description" />

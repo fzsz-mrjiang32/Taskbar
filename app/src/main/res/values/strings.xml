@@ -272,6 +272,36 @@
     <string name="tb_dashboard">Enable widget support</string>
     <string name="tb_dashboard_description">Add a button to the Taskbar that displays widgets when pressed</string>
     <string name="tb_dashboard_grid_size">Widget dashboard grid size</string>
+    <string name="tb_dashboard_reset">Reset widget dashboard</string>
+    <string name="tb_dashboard_reset_description">Remove all widgets and reset the dashboard layout</string>
+    <string name="tb_start_menu_size">Start menu size</string>
+    <string name="tb_taskbar_size">Taskbar size</string>
+    <string name="tb_custom_size_summary">Custom width and height in dp</string>
+    <string name="tb_custom_size_value">%1$d dp × %2$d dp</string>
+    <string name="tb_width">Width (dp)</string>
+    <string name="tb_height">Height (dp)</string>
+    <string name="tb_widget_size">Widget size</string>
+    <string name="tb_widget_resize">Resize widget</string>
+    <string name="tb_widget_make_floating">Keep floating</string>
+    <string name="tb_widget_stop_floating">Stop floating</string>
+    <string-array name="tb_widget_sizes">
+        <item>1 × 1</item>
+        <item>1 × 2</item>
+        <item>2 × 1</item>
+        <item>2 × 2</item>
+        <item>3 × 2</item>
+        <item>4 × 4</item>
+    </string-array>
+    <string-array name="tb_widget_size_spans">
+        <item>1,1</item>
+        <item>1,2</item>
+        <item>2,1</item>
+        <item>2,2</item>
+        <item>3,2</item>
+        <item>4,4</item>
+    </string-array>
+    <string name="tb_add_dashboard_widget">Widget</string>
+    <string name="tb_add_dashboard_shortcut">App shortcut</string>
 
     <string name="tb_click_to_add_widget">Click to add widget</string>
     <string name="tb_remove_widget">Remove widget</string>
@@ -304,6 +334,7 @@
     <string name="tb_launch_games_fullscreen_message">If an application declares itself to be a game, disallow it from launching in freeform mode</string>
 
     <string name="tb_invalid_grid_size">Invalid grid size</string>
+    <string name="tb_invalid_custom_size">Size must be within the supported range</string>
 
     <string name="tb_window_sizes_not_available">Window sizes don\'t work correctly on this Android version - see \"Help &amp; instructions\" for a workaround</string>
 
@@ -397,7 +428,7 @@
     <string name="tb_powered_by_taskbar">Powered by Taskbar</string>
 
     <string name="tb_manage_app_data">Manage app data</string>
-    <string name="tb_manage_app_data_description">Backup and restore settings, or reset per-app preferences</string>
+    <string name="tb_manage_app_data_description">Backup and restore settings, including widget layout and size preferences, or reset per-app preferences</string>
     <string name="tb_backup_settings">Backup settings to file&#8230;</string>
     <string name="tb_restore_settings">Restore settings from file&#8230;</string>
     <string name="tb_backup_successful">Backup successful</string>

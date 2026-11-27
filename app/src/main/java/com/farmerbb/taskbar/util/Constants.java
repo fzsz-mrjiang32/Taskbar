@@ -109,10 +109,12 @@ public class Constants {
     public static final String PREF_DASHBOARD = "dashboard";
     public static final String PREF_DASHBOARD_GRID_SIZE = "dashboard_grid_size";
     public static final String PREF_DASHBOARD_HEIGHT = "dashboard_height";
+    public static final String PREF_DASHBOARD_RESET = "dashboard_reset";
     public static final String PREF_DASHBOARD_TUTORIAL_SHOWN = "dashboard_tutorial_shown";
     public static final String PREF_DASHBOARD_WIDGET_PLACEHOLDER_SUFFIX = "_placeholder";
     public static final String PREF_DASHBOARD_WIDGET_PREFIX = "dashboard_widget_";
     public static final String PREF_DASHBOARD_WIDGET_PROVIDER_SUFFIX = "_provider";
+    public static final String PREF_DASHBOARD_WIDGET_SHORTCUT_SUFFIX = "_shortcut";
     public static final String PREF_DASHBOARD_WIDTH = "dashboard_width";
     public static final String PREF_DEFAULT_NULL = "null";
     public static final String PREF_DESKTOP_ICONS = "desktop_icons";
@@ -206,6 +208,12 @@ public class Constants {
     public static final String PREF_START_BUTTON_IMAGE = "start_button_image";
     public static final String PREF_START_MENU_APPS = "start_menu_apps";
     public static final String PREF_START_MENU_LAYOUT = "start_menu_layout";
+    public static final String PREF_START_MENU_SIZE = "start_menu_size";
+    public static final String PREF_START_MENU_CUSTOM_WIDTH = "start_menu_custom_width";
+    public static final String PREF_START_MENU_CUSTOM_HEIGHT = "start_menu_custom_height";
+    public static final String PREF_TASKBAR_SIZE = "taskbar_size";
+    public static final String PREF_TASKBAR_CUSTOM_WIDTH = "taskbar_custom_width";
+    public static final String PREF_TASKBAR_CUSTOM_HEIGHT = "taskbar_custom_height";
     public static final String PREF_START_ON_BOOT = "start_on_boot";
     public static final String PREF_SYSTEM_SETTINGS = "system_settings";
     public static final String PREF_SYS_TRAY = "sys_tray";

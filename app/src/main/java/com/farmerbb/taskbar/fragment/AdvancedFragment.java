@@ -17,6 +17,7 @@ package com.farmerbb.taskbar.fragment;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.appwidget.AppWidgetHost;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -74,6 +75,7 @@ public class AdvancedFragment extends SettingsFragment {
 
         // Set OnClickListeners for certain preferences
         findPreference(PREF_DASHBOARD_GRID_SIZE).setOnPreferenceClickListener(this);
+        findPreference(PREF_DASHBOARD_RESET).setOnPreferenceClickListener(this);
         findPreference(PREF_KEYBOARD_SHORTCUT).setSummary(DependencyUtils.getKeyboardShortcutSummary(getActivity()));
 
         boolean isLibrary = U.isLibrary(getActivity());
@@ -231,7 +233,7 @@ public class AdvancedFragment extends SettingsFragment {
                                 int width = Integer.parseInt(widthString);
                                 int height = Integer.parseInt(heightString);
 
-                                if(width > 0 && height > 0) {
+                                if(width > 0 && width <= 4 && height > 0 && height <= 4) {
                                     SharedPreferences.Editor editor = pref.edit();
                                     editor.putInt(PREF_DASHBOARD_WIDTH, width);
                                     editor.putInt(PREF_DASHBOARD_HEIGHT, height);
@@ -270,6 +272,30 @@ public class AdvancedFragment extends SettingsFragment {
                     imm.showSoftInput(editText2, InputMethodManager.SHOW_IMPLICIT);
                 });
 
+                break;
+            case PREF_DASHBOARD_RESET:
+                new AlertDialog.Builder(getActivity())
+                        .setTitle(R.string.tb_dashboard_reset)
+                        .setMessage(R.string.tb_are_you_sure)
+                        .setNegativeButton(R.string.tb_action_cancel, null)
+                        .setPositiveButton(R.string.tb_action_ok, (resetDialog, which) -> {
+                            AppWidgetHost host = new AppWidgetHost(getActivity(), 123);
+                            SharedPreferences.Editor editor = pref.edit();
+                            for(String key : pref.getAll().keySet()) {
+                                if(!key.startsWith(PREF_DASHBOARD_WIDGET_PREFIX)) continue;
+                                Object value = pref.getAll().get(key);
+                                if(value instanceof Integer)
+                                    host.deleteAppWidgetId((Integer) value);
+                                editor.remove(key);
+                            }
+                            editor.remove(PREF_DASHBOARD_WIDTH)
+                                    .remove(PREF_DASHBOARD_HEIGHT)
+                                    .remove(PREF_DASHBOARD_WIDTH + isModified)
+                                    .remove(PREF_DASHBOARD_HEIGHT + isModified)
+                                    .apply();
+                            updateDashboardGridSize(true);
+                        })
+                        .show();
                 break;
             case PREF_NAVIGATION_BAR_BUTTONS:
                 Intent intent = U.getThemedIntent(getActivity(), NavigationBarButtonsActivity.class);
