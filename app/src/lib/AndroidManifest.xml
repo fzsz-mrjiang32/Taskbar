@@ -135,7 +135,7 @@
             android:documentLaunchMode="always"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:theme="@style/Taskbar.Dialog.FullWidth"
+            android:theme="@style/Taskbar.Dialog.WidgetPicker"
             android:exported="false" />
         <activity
             android:name=".activity.ClearDataActivity"

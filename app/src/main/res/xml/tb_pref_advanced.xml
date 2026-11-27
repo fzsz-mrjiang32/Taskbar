@@ -45,6 +45,12 @@
         android:title="@string/tb_desktop_drawer_mode"
         android:summary="@string/tb_desktop_drawer_mode_summary" />
 
+    <CheckBoxPreference
+        android:defaultValue="true"
+        android:key="desktop_clock"
+        android:dependency="dashboard"
+        android:title="@string/tb_desktop_clock" />
+
     <ListPreference
         android:defaultValue="dark"
         android:entries="@array/tb_desktop_background_list"

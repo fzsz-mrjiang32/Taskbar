@@ -109,6 +109,32 @@ class DesktopLayoutTest {
     }
 
     @Test
+    fun `floating widget state fields survive serialization`() {
+        val floating = DesktopItem.widget(9, "p/.W", "W", 0, 0, 0, 1, 4, true)
+        floating.pinned = true
+        floating.collapsed = true
+        floating.resizable = false
+
+        val restored = DesktopLayout.deserializeAll(DesktopLayout.serializeAll(listOf(floating)))[0]
+        assertEquals(true, restored.pinned)
+        assertEquals(true, restored.collapsed)
+        assertEquals(false, restored.resizable)
+        assertEquals(1, restored.spanX)
+        assertEquals(4, restored.spanY)
+    }
+
+    @Test
+    fun `legacy ten field records still deserialize`() {
+        // 旧版本十字段格式（无 pinned/collapsed/resizable）必须兼容
+        val legacy = "W;0;0;0;2;2;false;7;p/.W;Weather"
+        val restored = DesktopItem.deserialize(legacy)
+        assertNotNull(restored)
+        assertEquals(7, restored!!.appWidgetId)
+        assertEquals(false, restored.pinned)
+        assertEquals(true, restored.resizable)
+    }
+
+    @Test
     fun `malformed records are skipped on deserialize`() {
         val restored = DesktopLayout.deserializeAll("garbage\nA|bad\n${DesktopItem.app("pkg/.A", "A", 0, 0, 0).serialize()}")
         assertEquals(1, restored.size)

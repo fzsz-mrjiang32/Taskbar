@@ -17,8 +17,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_picker_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:minWidth="320dp"
+    android:maxHeight="520dp"
     android:padding="16dp">
 
     <TextView
@@ -34,8 +36,7 @@
     <GridView
         android:id="@+id/widget_picker_grid"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="360dp"
         android:columnWidth="120dp"
         android:gravity="center"
         android:horizontalSpacing="12dp"
@@ -46,8 +47,7 @@
     <TextView
         android:id="@+id/widget_picker_empty"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="360dp"
         android:gravity="center"
         android:text="@string/tb_desktop_no_widgets"
         android:textColor="@color/tb_desktop_text_secondary"

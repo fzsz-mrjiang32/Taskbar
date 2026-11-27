@@ -220,12 +220,18 @@ public class DesktopWidgetActivity extends Activity {
         // 把 provider 声明的已知尺寸带回给桌面，用于推算合理的初始跨度
         done.putExtra(EXTRA_MIN_WIDTH_DP, info.minWidth);
         done.putExtra(EXTRA_MIN_HEIGHT_DP, info.minHeight);
+        done.putExtra(EXTRA_RESIZE_MODE, info.resizeMode);
+        done.putExtra(EXTRA_MIN_RESIZE_WIDTH_DP, info.minResizeWidth);
+        done.putExtra(EXTRA_MIN_RESIZE_HEIGHT_DP, info.minResizeHeight);
         if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             done.putExtra(EXTRA_TARGET_CELL_WIDTH, info.targetCellWidth);
             done.putExtra(EXTRA_TARGET_CELL_HEIGHT, info.targetCellHeight);
+            done.putExtra(EXTRA_MAX_RESIZE_WIDTH_DP, info.maxResizeWidth);
+            done.putExtra(EXTRA_MAX_RESIZE_HEIGHT_DP, info.maxResizeHeight);
         }
 
         U.sendBroadcast(this, done);
+        U.sendBroadcast(this, ACTION_DESKTOP_PICKER_CLOSED);
 
         pendingWidgetId = -1;
         finish();
@@ -233,6 +239,7 @@ public class DesktopWidgetActivity extends Activity {
 
     private void finishWithCancel() {
         U.sendBroadcast(this, ACTION_TEMP_SHOW_TASKBAR);
+        U.sendBroadcast(this, ACTION_DESKTOP_PICKER_CLOSED);
         pendingWidgetId = -1;
         finish();
     }

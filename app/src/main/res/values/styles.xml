@@ -159,4 +159,21 @@
         <item name="android:windowMinWidthMinor">95%</item>
     </style>
 
+    <!-- 叠加桌面的小部件选择器：居中卡片，不再铺满整屏 -->
+    <style name="Taskbar.Dialog.WidgetPicker" parent="Theme.AppCompat.Light.Dialog">
+        <item name="colorPrimary">@color/tb_colorPrimary</item>
+        <item name="colorAccent">@color/tb_colorAccent</item>
+        <item name="android:windowMinWidthMajor">70%</item>
+        <item name="android:windowMinWidthMinor">80%</item>
+        <item name="android:windowBackground">@color/tb_desktop_scrim_end</item>
+    </style>
+
+    <style name="Taskbar.Dialog.WidgetPicker.Dark" parent="Theme.AppCompat.Dialog">
+        <item name="colorPrimary">@color/tb_colorPrimary</item>
+        <item name="colorAccent">@color/tb_colorAccent</item>
+        <item name="android:windowMinWidthMajor">70%</item>
+        <item name="android:windowMinWidthMinor">80%</item>
+        <item name="android:windowBackground">@color/tb_desktop_scrim_end</item>
+    </style>
+
 </resources>

@@ -310,6 +310,11 @@
     <string name="tb_widget_resize">Resize widget</string>
     <string name="tb_widget_make_floating">Keep floating</string>
     <string name="tb_widget_stop_floating">Stop floating</string>
+    <string name="tb_widget_pin">Keep on screen</string>
+    <string name="tb_widget_unpin">Only on desktop</string>
+    <string name="tb_widget_collapse">Collapse to edge</string>
+    <string name="tb_widget_expand">Expand widget</string>
+    <string name="tb_desktop_clock">Show desktop clock</string>
     <string-array name="tb_widget_sizes">
         <item>1 × 1</item>
         <item>1 × 2</item>

@@ -41,36 +41,61 @@ class WidgetSizeOptionTest {
     }
 
     @Test
-    fun `provider target cells take priority and are capped at four`() {
-        val option = WidgetSizeOption.fromProviderInfo(0, 0, 3, 2, 60, 60, 6, 4)
-        assertEquals(3, option.spanX)
-        assertEquals(2, option.spanY)
+    fun `provider target cells are respected when within grid`() {
+        // 1x4 的预定义尺寸必须原样保留，不再被硬编码成 2x2
+        val option = WidgetSizeOption.fromProviderInfo(0, 0, 1, 4, 60, 60, 6, 4)
+        assertEquals(1, option.spanX)
+        assertEquals(4, option.spanY)
 
-        val huge = WidgetSizeOption.fromProviderInfo(0, 0, 8, 6, 60, 60, 8, 6)
-        assertEquals(4, huge.spanX)
-        assertEquals(4, huge.spanY)
+        // 超出网格的目标尺寸被忽略，回退到 minWidth/minHeight 推算（Launcher3 行为）
+        val fallback = WidgetSizeOption.fromProviderInfo(120, 180, 8, 6, 60, 60, 6, 4)
+        assertEquals(2, fallback.spanX)
+        assertEquals(3, fallback.spanY)
     }
 
     @Test
-    fun `provider min size in dp is converted to spans and rounded up`() {
-        // 150dp 宽 / 60dp 每格 = 2.5 -> 3；100dp 高 / 60dp = 1.67 -> 2
-        val option = WidgetSizeOption.fromProviderInfo(150, 100, 0, 0, 60, 60, 6, 4)
-        assertEquals(3, option.spanX)
-        assertEquals(2, option.spanY)
+    fun `provider min size uses launcher3 span formula with padding and spacing`() {
+        // ceil((150 + 4 + 4) / (60 + 4)) = ceil(158/64) = 3
+        assertEquals(3, WidgetSizeOption.fromProviderInfo(
+                150, 100, 0, 0, 60, 60, 6, 4, 4, 4).spanX)
+        // ceil((100 + 4 + 4) / (60 + 4)) = ceil(108/64) = 2
+        assertEquals(2, WidgetSizeOption.fromProviderInfo(
+                150, 100, 0, 0, 60, 60, 6, 4, 4, 4).spanY)
+
+        // 无 padding/spacing 的简化路径：ceil(150/60)=3, ceil(100/60)=2
+        val simple = WidgetSizeOption.fromProviderInfo(150, 100, 0, 0, 60, 60, 6, 4)
+        assertEquals(3, simple.spanX)
+        assertEquals(2, simple.spanY)
     }
 
     @Test
-    fun `provider size never fills the whole grid and stays in bounds`() {
-        // 声明 1000dp 的 provider 在 6x4 网格里最多占 4x4，不会铺满整屏
+    fun `provider huge min size clamps to grid without filling it artificially`() {
+        // 声明 1000dp 的 provider 按公式算出很多格，最终只收敛到网格上限
         val option = WidgetSizeOption.fromProviderInfo(1000, 1000, 0, 0, 60, 60, 6, 4)
-        assertEquals(4, option.spanX)
+        assertEquals(6, option.spanX)
         assertEquals(4, option.spanY)
         assertTrue(option.fits(6, 4))
 
-        // 网格本身小于上限时收敛到网格
         val small = WidgetSizeOption.fromProviderInfo(1000, 1000, 0, 0, 60, 60, 2, 2)
         assertEquals(2, small.spanX)
         assertEquals(2, small.spanY)
+    }
+
+    @Test
+    fun `canResize respects resize mode flags`() {
+        val NONE = 0
+        val HORIZONTAL = 1
+        val VERTICAL = 2
+        val BOTH = 3
+
+        assertFalse(WidgetSizeOption.canResize(NONE, HORIZONTAL))
+        assertFalse(WidgetSizeOption.canResize(NONE, VERTICAL))
+        assertTrue(WidgetSizeOption.canResize(HORIZONTAL, HORIZONTAL))
+        assertFalse(WidgetSizeOption.canResize(HORIZONTAL, VERTICAL))
+        assertTrue(WidgetSizeOption.canResize(BOTH, HORIZONTAL))
+        assertTrue(WidgetSizeOption.canResize(BOTH, VERTICAL))
+        // 未知值保守按可调处理
+        assertTrue(WidgetSizeOption.canResize(-1, HORIZONTAL))
     }
 
     @Test

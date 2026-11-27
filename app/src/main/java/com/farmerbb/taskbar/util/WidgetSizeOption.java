@@ -48,37 +48,69 @@ public final class WidgetSizeOption {
         }
     }
 
-    /** 单个 widget 默认占用的格子上限，避免声明尺寸很大的 provider 一添加就铺满整页。 */
-    private static final int DEFAULT_MAX_SPAN = 4;
-
     /**
-     * 根据 provider 声明的"已知可读"尺寸推算初始跨度，与原生桌面一致：
-     * Android 12+ 优先用 targetCellWidth/targetCellHeight（单位就是格子数）；
-     * 老版本用 minWidth/minHeight（单位 dp）除以单格 dp 后向上取整。
-     * 结果收敛到 [1, min(网格数, 4)]，保证不会一添加就占满整屏。
+     * 按 provider 声明的尺寸推算它应占的格子数，公式对齐 AOSP Launcher3
+     * {@code LauncherAppWidgetProviderInfo.getSpan}：
+     *
+     * <pre>span = max(1, ceil((widgetSize + padding + spacing) / (cellSize + spacing)))</pre>
+     *
+     * <ul>
+     *   <li>Android 12+：targetCellWidth/Height（单位就是格子数）在 [1, 网格] 内时直接采用；</li>
+     *   <li>其余情况：用 minWidth/minHeight（单位 dp）按上面的公式换算；</li>
+     *   <li>最终收敛到 [1, 网格数]，尊重 provider 的预定义大小（如 1×4），不再硬截断成 2×2。</li>
+     * </ul>
+     *
+     * @param paddingDp 桌面为 widget 预留的内边距（dp），对应 Launcher3 的 widgetPadding
+     * @param spacingDp 格子间距（dp），对应 Launcher3 的 cellLayoutBorderSpacePx
      */
     public static WidgetSizeOption fromProviderInfo(int minWidthDp, int minHeightDp,
                                                     int targetCellWidth, int targetCellHeight,
                                                     int cellWidthDp, int cellHeightDp,
-                                                    int columns, int rows) {
-        int spanX;
-        int spanY;
-        if(targetCellWidth > 0 && targetCellHeight > 0) {
+                                                    int columns, int rows,
+                                                    int paddingDp, int spacingDp) {
+        int spanX = spanFromDp(minWidthDp, cellWidthDp, paddingDp, spacingDp);
+        int spanY = spanFromDp(minHeightDp, cellHeightDp, paddingDp, spacingDp);
+
+        if(targetCellWidth >= 1 && targetCellWidth <= columns
+                && targetCellHeight >= 1 && targetCellHeight <= rows) {
             spanX = targetCellWidth;
             spanY = targetCellHeight;
-        } else {
-            spanX = minWidthDp > 0 && cellWidthDp > 0
-                    ? (int) Math.ceil((double) minWidthDp / cellWidthDp) : 2;
-            spanY = minHeightDp > 0 && cellHeightDp > 0
-                    ? (int) Math.ceil((double) minHeightDp / cellHeightDp) : 2;
         }
 
-        int maxX = Math.max(1, Math.min(columns, DEFAULT_MAX_SPAN));
-        int maxY = Math.max(1, Math.min(rows, DEFAULT_MAX_SPAN));
         return new WidgetSizeOption(
-                Math.max(1, Math.min(spanX, maxX)),
-                Math.max(1, Math.min(spanY, maxY))
+                Math.max(1, Math.min(spanX, Math.max(1, columns))),
+                Math.max(1, Math.min(spanY, Math.max(1, rows)))
         );
+    }
+
+    /** 兼容旧调用：无 padding/spacing 的简化换算。 */
+    public static WidgetSizeOption fromProviderInfo(int minWidthDp, int minHeightDp,
+                                                    int targetCellWidth, int targetCellHeight,
+                                                    int cellWidthDp, int cellHeightDp,
+                                                    int columns, int rows) {
+        return fromProviderInfo(minWidthDp, minHeightDp, targetCellWidth, targetCellHeight,
+                cellWidthDp, cellHeightDp, columns, rows, 0, 0);
+    }
+
+    /**
+     * AOSP Launcher3 的格子换算公式：n*cell + (n-1)*spacing - padding = widgetSize
+     * 解得 n = ceil((widgetSize + padding + spacing) / (cellSize + spacing))。
+     */
+    private static int spanFromDp(int widgetSizeDp, int cellSizeDp, int paddingDp, int spacingDp) {
+        if(widgetSizeDp <= 0 || cellSizeDp <= 0) return 1;
+        double denominator = (double) cellSizeDp + Math.max(0, spacingDp);
+        double numerator = (double) widgetSizeDp + Math.max(0, paddingDp) + Math.max(0, spacingDp);
+        return Math.max(1, (int) Math.ceil(numerator / denominator));
+    }
+
+    /**
+     * resizeMode 是否允许在该轴调节。对齐 AppWidgetProviderInfo.RESIZE_* 位标志：
+     * RESIZE_NONE(0) 表示完全不可调；未知值(-1) 保守地按两轴都可调处理。
+     */
+    public static boolean canResize(int resizeMode, int axisFlag) {
+        if(resizeMode < 0) return true;
+        if(resizeMode == 0) return false;
+        return (resizeMode & axisFlag) != 0;
     }
 
     /**

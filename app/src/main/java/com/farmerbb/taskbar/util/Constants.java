@@ -23,6 +23,7 @@ public class Constants {
 
     public static final String ACTION_ACCESSIBILITY_ACTION = "org.mrjiang32.farmerbb.taskbar.ACCESSIBILITY_ACTION";
     public static final String ACTION_ADD_WIDGET_COMPLETED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_COMPLETED";
+    public static final String ACTION_DESKTOP_PICKER_CLOSED = "org.mrjiang32.farmerbb.taskbar.DESKTOP_PICKER_CLOSED";
     public static final String ACTION_ADD_WIDGET_REQUESTED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_REQUESTED";
     public static final String ACTION_ADD_TO_DESKTOP = "org.mrjiang32.farmerbb.taskbar.ADD_TO_DESKTOP";
     public static final String ACTION_CONTEXT_MENU_APPEARING = "org.mrjiang32.farmerbb.taskbar.CONTEXT_MENU_APPEARING";
@@ -120,6 +121,7 @@ public class Constants {
     public static final String PREF_DASHBOARD_WIDTH = "dashboard_width";
     public static final String PREF_DESKTOP_DOCK_APPS = "desktop_dock_apps";
     public static final String PREF_DESKTOP_BACKGROUND = "desktop_background";
+    public static final String PREF_DESKTOP_CLOCK = "desktop_clock";
     public static final String PREF_DESKTOP_DRAWER_MODE = "desktop_drawer_mode";
     public static final String PREF_DESKTOP_ITEMS = "desktop_items";
     public static final String PREF_DESKTOP_WIDGET_HOST_ID = "desktop_widget_host_id";
@@ -287,6 +289,11 @@ public class Constants {
     public static final String EXTRA_MIN_HEIGHT_DP = "min_height_dp";
     public static final String EXTRA_TARGET_CELL_WIDTH = "target_cell_width";
     public static final String EXTRA_TARGET_CELL_HEIGHT = "target_cell_height";
+    public static final String EXTRA_RESIZE_MODE = "resize_mode";
+    public static final String EXTRA_MIN_RESIZE_WIDTH_DP = "min_resize_width_dp";
+    public static final String EXTRA_MIN_RESIZE_HEIGHT_DP = "min_resize_height_dp";
+    public static final String EXTRA_MAX_RESIZE_WIDTH_DP = "max_resize_width_dp";
+    public static final String EXTRA_MAX_RESIZE_HEIGHT_DP = "max_resize_height_dp";
     public static final String EXTRA_REMOVE_ALL = "remove_all";
     public static final String EXTRA_COMPONENT_NAME = "component_name";
     public static final String EXTRA_CONTEXT_MENU_FIX = "context_menu_fix";

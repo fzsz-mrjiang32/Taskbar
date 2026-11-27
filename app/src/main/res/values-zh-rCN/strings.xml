@@ -310,6 +310,11 @@
     <string name="tb_widget_resize">调整小部件大小</string>
     <string name="tb_widget_make_floating">保持悬浮</string>
     <string name="tb_widget_stop_floating">停止悬浮</string>
+    <string name="tb_widget_pin">常驻屏幕</string>
+    <string name="tb_widget_unpin">仅在桌面显示</string>
+    <string name="tb_widget_collapse">贴边收起</string>
+    <string name="tb_widget_expand">展开小部件</string>
+    <string name="tb_desktop_clock">显示桌面时钟</string>
     <string-array name="tb_widget_sizes">
         <item>1 × 1</item>
         <item>1 × 2</item>

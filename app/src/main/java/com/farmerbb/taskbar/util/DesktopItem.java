@@ -35,6 +35,12 @@ public final class DesktopItem {
     public int spanX;
     public int spanY;
     public boolean floating;
+    /** 悬浮 widget 是否常驻屏幕（桌面隐藏时依旧显示）。 */
+    public boolean pinned;
+    /** 悬浮 widget 是否贴边收起为窄条。 */
+    public boolean collapsed;
+    /** provider 是否允许调节大小，1x1 或 resizeMode=NONE 时为 false。 */
+    public boolean resizable;
     public int appWidgetId;
     public String label;
 
@@ -50,6 +56,9 @@ public final class DesktopItem {
         this.spanX = Math.max(1, spanX);
         this.spanY = Math.max(1, spanY);
         this.floating = floating && type == Type.WIDGET;
+        this.pinned = false;
+        this.collapsed = false;
+        this.resizable = true;
     }
 
     public static DesktopItem app(String componentName, String label, int page, int row, int column) {
@@ -92,8 +101,9 @@ public final class DesktopItem {
     }
 
     /**
-     * 序列化为分号分隔的十字段记录：
-     * type;page;row;column;spanX;spanY;floating;appWidgetId;componentName;label
+     * 序列化为分号分隔记录：
+     * type;page;row;column;spanX;spanY;floating;appWidgetId;componentName;label;pinned;collapsed;resizable
+     * 后三字段为新增，反序列化时兼容旧的十字段记录。
      */
     public String serialize() {
         return String.join(";",
@@ -106,7 +116,10 @@ public final class DesktopItem {
                 Boolean.toString(floating),
                 Integer.toString(appWidgetId),
                 encode(componentName),
-                encode(label)
+                encode(label),
+                Boolean.toString(pinned),
+                Boolean.toString(collapsed),
+                Boolean.toString(resizable)
         );
     }
 
@@ -114,7 +127,7 @@ public final class DesktopItem {
         if(record == null) return null;
 
         String[] parts = record.split(";", -1);
-        if(parts.length != 10) return null;
+        if(parts.length != 10 && parts.length != 13) return null;
 
         try {
             Type type = "W".equals(parts[0]) ? Type.WIDGET
@@ -129,8 +142,14 @@ public final class DesktopItem {
             boolean floating = Boolean.parseBoolean(parts[6]);
             int widgetId = Integer.parseInt(parts[7]);
 
-            return new DesktopItem(type, decode(parts[8]), decode(parts[9]), widgetId,
+            DesktopItem item = new DesktopItem(type, decode(parts[8]), decode(parts[9]), widgetId,
                     page, row, column, spanX, spanY, floating);
+            if(parts.length == 13) {
+                item.pinned = Boolean.parseBoolean(parts[10]);
+                item.collapsed = Boolean.parseBoolean(parts[11]);
+                item.resizable = Boolean.parseBoolean(parts[12]);
+            }
+            return item;
         } catch (NumberFormatException e) {
             return null;
         }

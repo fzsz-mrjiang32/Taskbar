@@ -66,6 +66,7 @@ import com.farmerbb.taskbar.util.DesktopGrid;
 import com.farmerbb.taskbar.util.DesktopItem;
 import com.farmerbb.taskbar.util.DesktopLayout;
 import com.farmerbb.taskbar.util.DisplayInfo;
+import com.farmerbb.taskbar.util.FloatingWidgetSnap;
 import com.farmerbb.taskbar.util.TaskbarPosition;
 import com.farmerbb.taskbar.util.U;
 import com.farmerbb.taskbar.util.WidgetSizeOption;
@@ -77,6 +78,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -120,6 +122,7 @@ public class OverlayDesktopController extends UIController {
     private AppWidgetHost widgetHost;
     private final Map<Integer, AppWidgetHostView> widgetViews = new HashMap<>();
     private final Map<Integer, WindowManager.LayoutParams> floatingParams = new HashMap<>();
+    private final Map<Integer, FloatingWidgetView> floatingViews = new HashMap<>();
 
     private boolean shown;
     private boolean attached;
@@ -167,15 +170,24 @@ public class OverlayDesktopController extends UIController {
             float density = context.getResources().getDisplayMetrics().density;
             int cellWidthDp = WidgetSizeOption.pxToDp(availableWidth / Math.max(1, columns), density);
             int cellHeightDp = WidgetSizeOption.pxToDp(availableHeight / Math.max(1, rows), density);
+            int paddingDp = 4;
+            int spacingDp = 4;
 
             WidgetSizeOption size = WidgetSizeOption.fromProviderInfo(
                     intent.getIntExtra(EXTRA_MIN_WIDTH_DP, 0),
                     intent.getIntExtra(EXTRA_MIN_HEIGHT_DP, 0),
                     intent.getIntExtra(EXTRA_TARGET_CELL_WIDTH, 0),
                     intent.getIntExtra(EXTRA_TARGET_CELL_HEIGHT, 0),
-                    cellWidthDp, cellHeightDp, columns, rows);
+                    cellWidthDp, cellHeightDp, columns, rows, paddingDp, spacingDp);
             DesktopItem item = DesktopItem.widget(appWidgetId, provider, label,
                     page, row, column, size.spanX, size.spanY, false);
+
+            // 记录 provider 声明的可调节轴：resizeMode=NONE 时保持预定义尺寸，不允许拖动调节
+            int resizeMode = intent.getIntExtra(EXTRA_RESIZE_MODE, -1);
+            item.resizable = WidgetSizeOption.canResize(resizeMode,
+                    android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL)
+                    || WidgetSizeOption.canResize(resizeMode,
+                    android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL);
 
             DesktopItem placed = desktop.addAuto(item);
             if(placed == null) {
@@ -186,6 +198,13 @@ public class OverlayDesktopController extends UIController {
             persistDesktop();
             showingDrawer = false;
             rebuildPages();
+        }
+    };
+
+    private final BroadcastReceiver pickerClosedReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            restoreDesktopAfterPicker();
         }
     };
 
@@ -264,10 +283,17 @@ public class OverlayDesktopController extends UIController {
 
         applyBackground();
 
+        // 时钟/日期可选：默认开启，用户可在高级设置里关闭
+        boolean showClock = U.getBooleanPrefWithDefault(context, PREF_DESKTOP_CLOCK);
+        View clockView = root.findViewById(R.id.desktop_clock);
         TextView dateView = root.findViewById(R.id.desktop_date);
+        if(clockView != null) clockView.setVisibility(showClock ? View.VISIBLE : View.GONE);
         if(dateView != null) {
-            DateFormat format = DateFormat.getDateInstance(DateFormat.FULL, Locale.getDefault());
-            dateView.setText(format.format(new Date()));
+            dateView.setVisibility(showClock ? View.VISIBLE : View.GONE);
+            if(showClock) {
+                DateFormat format = DateFormat.getDateInstance(DateFormat.FULL, Locale.getDefault());
+                dateView.setText(format.format(new Date()));
+            }
         }
 
         ImageButton closeButton = root.findViewById(R.id.desktop_close);
@@ -322,6 +348,7 @@ public class OverlayDesktopController extends UIController {
         U.registerReceiver(context, toggleReceiver, ACTION_TOGGLE_DASHBOARD);
         U.registerReceiver(context, hideReceiver, ACTION_HIDE_DASHBOARD);
         U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
+        U.registerReceiver(context, pickerClosedReceiver, ACTION_DESKTOP_PICKER_CLOSED);
         U.registerReceiver(context, addToDesktopReceiver, ACTION_ADD_TO_DESKTOP);
         registerPackageReceiver();
 
@@ -496,14 +523,13 @@ public class OverlayDesktopController extends UIController {
                 for(DesktopItem item : desktop.itemsOnPage(page)) {
                     if(item.isWidget() && item.isFloating()) continue;
 
-                    View child;
-                    if(item.isWidget())
-                        child = createWidgetView(item);
-                    else {
+                    if(item.isWidget()) {
+                        addWidgetCell(pageView, createWidgetView(item), item);
+                    } else {
                         AppEntry entry = findApp(item.componentName);
-                        child = entry == null ? new View(context) : createAppView(entry, false);
+                        View child = entry == null ? new View(context) : createAppView(entry, false);
+                        addCell(pageView, child, item.row, item.column, item.spanX, item.spanY);
                     }
-                    addCell(pageView, child, item.row, item.column, item.spanX, item.spanY);
                 }
                 pages.addView(pageView, pageParams());
             }
@@ -558,6 +584,25 @@ public class OverlayDesktopController extends UIController {
         page.addView(child, params);
     }
 
+    /**
+     * 小部件专用落位：用固定像素而非 weight 撑满，保证 provider 声明的 1×4
+     * 就是 1 列宽 × 4 行高，不会被 GridLayout 的剩余空间拉伸到整屏。
+     */
+    private void addWidgetCell(GridLayout page, View child, DesktopItem item) {
+        int pageWidth = pager.getWidth() > 0 ? pager.getWidth() : params.width;
+        int pageHeight = pager.getHeight() > 0 ? pager.getHeight() : params.height;
+        int cellWidth = Math.max(1, pageWidth / Math.max(1, columns));
+        int cellHeight = Math.max(1, pageHeight / Math.max(1, rows));
+
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                GridLayout.spec(item.row, item.spanY),
+                GridLayout.spec(item.column, item.spanX)
+        );
+        params.width = cellWidth * item.spanX;
+        params.height = cellHeight * item.spanY;
+        page.addView(child, params);
+    }
+
     private View createAppView(final AppEntry entry, final boolean fromDrawer) {
         View view = LayoutInflater.from(context).inflate(R.layout.tb_desktop_app_item, null);
 
@@ -595,15 +640,21 @@ public class OverlayDesktopController extends UIController {
         final AppWidgetHostView finalHostView = hostView;
         ViewParent oldParent = finalHostView.getParent();
         if(oldParent instanceof ViewGroup) ((ViewGroup) oldParent).removeView(finalHostView);
-        container.addView(finalHostView, new FrameLayout.LayoutParams(
+        // 按格子跨度占据精确区域，不用 MATCH_PARENT 撑满，避免 provider 被放大到全屏
+        finalHostView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        container.addView(finalHostView);
 
         finalHostView.setOnLongClickListener(v -> {
             showWidgetMenu(v, item);
             return true;
         });
 
-        // 尺寸按原生桌面方式：用实际像素尺寸通知 provider 更新
+        // 只有 provider 声明可调节时才允许通过长按菜单改变跨度
+        if(!item.resizable) {
+            finalHostView.setOnTouchListener(null);
+        }
+
         container.post(() -> updateWidgetSize(finalHostView, item));
         return container;
     }
@@ -647,8 +698,8 @@ public class OverlayDesktopController extends UIController {
                 (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if(windowManager == null) return;
 
-        int displayWidth = pager.getWidth() > 0 ? pager.getWidth() : 1;
-        int displayHeight = pager.getHeight() > 0 ? pager.getHeight() : 1;
+        int areaWidth = params.width > 0 ? params.width : 1;
+        int areaHeight = params.height > 0 ? params.height : 1;
 
         for(DesktopItem item : desktop.getItems()) {
             if(!item.isWidget() || !item.isFloating()) continue;
@@ -665,65 +716,130 @@ public class OverlayDesktopController extends UIController {
             ViewParent oldParent = hostView.getParent();
             if(oldParent instanceof ViewGroup) ((ViewGroup) oldParent).removeView(hostView);
 
-            int width = Math.max(1, displayWidth * item.spanX / columns);
-            int height = Math.max(1, displayHeight * item.spanY / rows);
+            int width = Math.max(1, areaWidth * item.spanX / Math.max(1, columns));
+            int height = Math.max(1, areaHeight * item.spanY / Math.max(1, rows));
+            final int expandedWidth = width;
+            final int expandedHeight = height;
+
+            FloatingWidgetView shell = new FloatingWidgetView(U.wrapContext(context),
+                    item.label, new FloatingWidgetView.Actions() {
+                        @Override public void onDragHandleTouched() {}
+                        @Override public void onCollapseClicked() {
+                            item.collapsed = !item.collapsed;
+                            persistDesktop();
+                            rebuildPages();
+                        }
+                        @Override public void onCloseClicked() {
+                            removeWidget(item);
+                        }
+                    });
+            shell.setWidget(hostView);
+            shell.setCollapsed(item.collapsed);
+            floatingViews.put(item.appWidgetId, shell);
+
             WindowManager.LayoutParams wmParams = new WindowManager.LayoutParams(
-                    width, height, U.getOverlayType(),
+                    item.collapsed
+                            ? FloatingWidgetSnap.collapsedWidth(width, dp(48))
+                            : width,
+                    height, U.getOverlayType(),
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                     PixelFormat.TRANSLUCENT
             );
             wmParams.gravity = Gravity.TOP | Gravity.LEFT;
-            wmParams.x = params.leftMargin + displayWidth * item.column / columns;
-            wmParams.y = params.bottomMargin + displayHeight * item.row / rows;
+            wmParams.x = params.leftMargin + areaWidth * item.column / Math.max(1, columns);
+            wmParams.y = params.bottomMargin + areaHeight * item.row / Math.max(1, rows);
             floatingParams.put(item.appWidgetId, wmParams);
 
-            attachDragListener(hostView, item, wmParams, windowManager, displayWidth, displayHeight);
+            attachDragListener(shell, item, wmParams, windowManager,
+                    areaWidth, areaHeight, expandedWidth, expandedHeight);
             final AppWidgetHostView finalHostView = hostView;
             try {
-                windowManager.addView(finalHostView, wmParams);
+                windowManager.addView(shell, wmParams);
                 finalHostView.post(() -> updateWidgetSize(finalHostView, item));
             } catch (Exception ignored) {
                 floatingParams.remove(item.appWidgetId);
+                floatingViews.remove(item.appWidgetId);
             }
         }
     }
 
-    private void attachDragListener(final AppWidgetHostView view,
+    private int dp(int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    /** 拖动只绑定在标题栏把手上，widget 内部的点击/滚动完全透传。 */
+    private void attachDragListener(final FloatingWidgetView shell,
                                     final DesktopItem item,
                                     final WindowManager.LayoutParams wmParams,
                                     final WindowManager windowManager,
-                                    final int viewWidth,
-                                    final int viewHeight) {
+                                    final int areaWidth,
+                                    final int areaHeight,
+                                    final int expandedWidth,
+                                    final int expandedHeight) {
         final int appWidgetId = item.appWidgetId;
         final float[] lastRaw = new float[2];
-        view.setOnTouchListener((v, event) -> {
+        final boolean[] moved = {false};
+
+        shell.getDragHandle().setOnTouchListener((v, event) -> {
             if(!floatingParams.containsKey(appWidgetId)) return false;
 
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     lastRaw[0] = event.getRawX();
                     lastRaw[1] = event.getRawY();
-                    view.setAlpha(0.85f);
+                    moved[0] = false;
+                    shell.setAlpha(0.85f);
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    // 位移增量来自相邻两次的原始坐标之差，不是 getX()/getRawX() 的窗口偏移
-                    wmParams.x += (int) (event.getRawX() - lastRaw[0]);
-                    wmParams.y += (int) (event.getRawY() - lastRaw[1]);
+                    int dx = (int) (event.getRawX() - lastRaw[0]);
+                    int dy = (int) (event.getRawY() - lastRaw[1]);
+                    if(Math.abs(dx) + Math.abs(dy) > 2) moved[0] = true;
+                    wmParams.x += dx;
+                    wmParams.y += dy;
                     lastRaw[0] = event.getRawX();
                     lastRaw[1] = event.getRawY();
-                    try { windowManager.updateViewLayout(view, wmParams); } catch (Exception ignored) {}
+                    try { windowManager.updateViewLayout(shell, wmParams); } catch (Exception ignored) {}
                     return true;
                 case MotionEvent.ACTION_UP:
-                    view.setAlpha(1f);
-                    // 松手后吸附到网格，位置随布局持久化
-                    int localX = wmParams.x - params.leftMargin;
-                    int localY = wmParams.y - params.bottomMargin;
-                    item.column = DesktopLayout.clampColumn(
-                            localX, viewWidth, Math.max(1, columns - item.spanX + 1));
-                    item.row = DesktopLayout.clampRow(
-                            localY, viewHeight, Math.max(1, rows - item.spanY + 1));
-                    persistDesktop();
+                    shell.setAlpha(1f);
+                    if(moved[0]) {
+                        // 松手贴边吸附：靠近边缘则收起成窄条
+                        FloatingWidgetSnap.Edge edge = FloatingWidgetSnap.resolve(
+                                wmParams.x - params.leftMargin, wmParams.y - params.bottomMargin,
+                                wmParams.width, wmParams.height,
+                                areaWidth, areaHeight, dp(64));
+                        if(edge == FloatingWidgetSnap.Edge.LEFT
+                                || edge == FloatingWidgetSnap.Edge.RIGHT) {
+                            item.collapsed = true;
+                            int[] snapped = FloatingWidgetSnap.snapTo(edge,
+                                    wmParams.x - params.leftMargin,
+                                    wmParams.y - params.bottomMargin,
+                                    FloatingWidgetSnap.collapsedWidth(expandedWidth, dp(48)),
+                                    wmParams.height, areaWidth, areaHeight);
+                            wmParams.x = snapped[0] + params.leftMargin;
+                            wmParams.y = snapped[1] + params.bottomMargin;
+                            wmParams.width = FloatingWidgetSnap.collapsedWidth(expandedWidth, dp(48));
+                        } else {
+                            int[] snapped = FloatingWidgetSnap.snapTo(edge,
+                                    wmParams.x - params.leftMargin,
+                                    wmParams.y - params.bottomMargin,
+                                    expandedWidth, wmParams.height, areaWidth, areaHeight);
+                            wmParams.x = snapped[0] + params.leftMargin;
+                            wmParams.y = snapped[1] + params.bottomMargin;
+                            wmParams.width = expandedWidth;
+                            item.collapsed = false;
+                        }
+                        shell.setCollapsed(item.collapsed);
+                        item.column = DesktopLayout.clampColumn(
+                                wmParams.x - params.leftMargin, areaWidth,
+                                Math.max(1, columns - item.spanX + 1));
+                        item.row = DesktopLayout.clampRow(
+                                wmParams.y - params.bottomMargin, areaHeight,
+                                Math.max(1, rows - item.spanY + 1));
+                        persistDesktop();
+                        try { windowManager.updateViewLayout(shell, wmParams); } catch (Exception ignored) {}
+                    }
                     return true;
                 default:
                     return false;
@@ -732,17 +848,42 @@ public class OverlayDesktopController extends UIController {
     }
 
     private void detachAllFloatingWidgets() {
+        detachFloatingWidgets(false);
+    }
+
+    /**
+     * @param onlyNonPinned true 时只移除非常驻的悬浮窗（桌面隐藏时保留常驻项）
+     */
+    private void detachFloatingWidgets(boolean onlyNonPinned) {
         WindowManager windowManager =
                 (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if(windowManager == null) return;
 
         for(Map.Entry<Integer, WindowManager.LayoutParams> entry : floatingParams.entrySet()) {
-            AppWidgetHostView view = widgetViews.get(entry.getKey());
+            DesktopItem item = desktop.findWidget(entry.getKey());
+            if(onlyNonPinned && item != null && item.pinned) continue;
+
+            View view = floatingViews.get(entry.getKey());
             if(view != null) {
                 try { windowManager.removeView(view); } catch (Exception ignored) {}
             }
         }
-        floatingParams.clear();
+
+        if(onlyNonPinned) {
+            Iterator<Map.Entry<Integer, WindowManager.LayoutParams>> it =
+                    floatingParams.entrySet().iterator();
+            while(it.hasNext()) {
+                int widgetId = it.next().getKey();
+                DesktopItem item = desktop.findWidget(widgetId);
+                if(item == null || !item.pinned) {
+                    floatingViews.remove(widgetId);
+                    it.remove();
+                }
+            }
+        } else {
+            floatingParams.clear();
+            floatingViews.clear();
+        }
     }
 
     private void applyPageWidth() {
@@ -963,10 +1104,13 @@ public class OverlayDesktopController extends UIController {
         int padding = Math.round(8 * context.getResources().getDisplayMetrics().density);
         card.setPadding(padding, padding, padding, padding);
 
-        card.addView(createMenuItem(R.string.tb_widget_resize, v -> {
-            dismissMenu();
-            showWidgetSizeDialog(item);
-        }));
+        // provider 声明 resizeMode=NONE 时尺寸固定，不提供调节入口
+        if(item.resizable) {
+            card.addView(createMenuItem(R.string.tb_widget_resize, v -> {
+                dismissMenu();
+                showWidgetSizeDialog(item);
+            }));
+        }
 
         card.addView(createMenuItem(
                 item.isFloating() ? R.string.tb_widget_stop_floating : R.string.tb_widget_make_floating,
@@ -975,6 +1119,28 @@ public class OverlayDesktopController extends UIController {
                     toggleWidgetFloating(item);
                 }
         ));
+
+        if(item.isFloating()) {
+            card.addView(createMenuItem(
+                    item.pinned ? R.string.tb_widget_unpin : R.string.tb_widget_pin,
+                    v -> {
+                        dismissMenu();
+                        item.pinned = !item.pinned;
+                        persistDesktop();
+                        rebuildPages();
+                    }
+            ));
+
+            card.addView(createMenuItem(
+                    item.collapsed ? R.string.tb_widget_expand : R.string.tb_widget_collapse,
+                    v -> {
+                        dismissMenu();
+                        item.collapsed = !item.collapsed;
+                        persistDesktop();
+                        rebuildPages();
+                    }
+            ));
+        }
 
         card.addView(createMenuItem(R.string.tb_remove_widget, v -> {
             dismissMenu();
@@ -1069,7 +1235,8 @@ public class OverlayDesktopController extends UIController {
         WindowManager.LayoutParams wmParams = floatingParams.remove(appWidgetId);
         if(wmParams == null) return;
 
-        AppWidgetHostView view = widgetViews.get(appWidgetId);
+        View view = floatingViews.remove(appWidgetId);
+        if(view == null) view = widgetViews.get(appWidgetId);
         if(view == null) return;
         try {
             WindowManager windowManager =
@@ -1116,15 +1283,44 @@ public class OverlayDesktopController extends UIController {
     }
 
     private void openWidgetPicker() {
+        // 叠加桌面是 SYSTEM_ALERT_WINDOW，会盖在普通 Activity 上。
+        // 打开选择器前先把桌面窗口移除，等 picker 关闭再恢复，避免"被叠加桌面挡住"。
         Intent intent = new Intent(context, DesktopWidgetActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.putExtra(EXTRA_CELL_ID, pager.getCurrentPage());
         intent.putExtra(EXTRA_ROW, 0);
         intent.putExtra(EXTRA_COLUMN, 0);
         try {
+            temporarilyHideDesktop();
             context.startActivity(intent);
             U.sendBroadcast(context, ACTION_TEMP_HIDE_TASKBAR);
-        } catch (ActivityNotFoundException ignored) {}
+        } catch (ActivityNotFoundException ignored) {
+            restoreDesktopAfterPicker();
+        }
+    }
+
+    /** 只移除窗口，不销毁桌面状态，供打开 picker / 配置小部件时调用。 */
+    private void temporarilyHideDesktop() {
+        dismissMenu();
+        hideKeyboard();
+        detachFloatingWidgets(true);
+        if(attached && host != null && root != null) {
+            try { host.removeView(root); }
+            catch (IllegalArgumentException ignored) {}
+            attached = false;
+        }
+        if(root != null) root.setVisibility(View.GONE);
+    }
+
+    private void restoreDesktopAfterPicker() {
+        if(root == null || !shown || attached || host == null) return;
+        try {
+            host.addView(root, params);
+            attached = true;
+            root.setVisibility(View.VISIBLE);
+            root.setAlpha(1f);
+            rebuildPages();
+        } catch (RuntimeException ignored) {}
     }
 
     private void toggleDesktop() {
@@ -1180,7 +1376,8 @@ public class OverlayDesktopController extends UIController {
         shown = false;
         dismissMenu();
         hideKeyboard();
-        detachAllFloatingWidgets();
+        // 常驻屏幕的悬浮小部件在桌面隐藏后依然保留
+        detachFloatingWidgets(true);
 
         if(searchField != null) searchField.setText("");
 
@@ -1253,6 +1450,7 @@ public class OverlayDesktopController extends UIController {
         U.unregisterReceiver(context, toggleReceiver);
         U.unregisterReceiver(context, hideReceiver);
         U.unregisterReceiver(context, addWidgetReceiver);
+        U.unregisterReceiver(context, pickerClosedReceiver);
         U.unregisterReceiver(context, addToDesktopReceiver);
 
         if(packageReceiverRegistered) {
