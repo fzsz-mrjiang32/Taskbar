@@ -131,6 +131,13 @@
             android:process=":libtaskbar"
             android:theme="@style/Taskbar.Dialog.Blacklist.Dark"/>
         <activity
+            android:name=".activity.DesktopWidgetActivity"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Taskbar.Dialog.FullWidth"
+            android:exported="false" />
+        <activity
             android:name=".activity.ClearDataActivity"
             android:process=":libtaskbar"
             android:theme="@style/Taskbar.Dialog.Blacklist"/>

@@ -119,6 +119,8 @@ public class AdvancedFragment extends SettingsFragment {
             getPreferenceScreen().removePreference(findPreference(PREF_SECONDSCREEN));
 
         bindPreferenceSummaryToValue(findPreference(PREF_DASHBOARD));
+        bindPreferenceSummaryToValue(findPreference(PREF_DESKTOP_DRAWER_MODE));
+        bindPreferenceSummaryToValue(findPreference(PREF_DESKTOP_BACKGROUND));
 
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                 && !isLibrary

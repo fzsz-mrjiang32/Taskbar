@@ -24,6 +24,7 @@ public class Constants {
     public static final String ACTION_ACCESSIBILITY_ACTION = "org.mrjiang32.farmerbb.taskbar.ACCESSIBILITY_ACTION";
     public static final String ACTION_ADD_WIDGET_COMPLETED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_COMPLETED";
     public static final String ACTION_ADD_WIDGET_REQUESTED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_REQUESTED";
+    public static final String ACTION_ADD_TO_DESKTOP = "org.mrjiang32.farmerbb.taskbar.ADD_TO_DESKTOP";
     public static final String ACTION_CONTEXT_MENU_APPEARING = "org.mrjiang32.farmerbb.taskbar.CONTEXT_MENU_APPEARING";
     public static final String ACTION_CONTEXT_MENU_DISAPPEARING = "org.mrjiang32.farmerbb.taskbar.CONTEXT_MENU_DISAPPEARING";
     public static final String ACTION_DASHBOARD_APPEARING = "org.mrjiang32.farmerbb.taskbar.DASHBOARD_APPEARING";
@@ -79,6 +80,7 @@ public class Constants {
     public static final String PREF_ACCENT_COLOR_PREF = "accent_color_pref";
     public static final String PREF_ADDITIONAL_SETTINGS = "additional_settings";
     public static final String PREF_ADD_ICON_TO_DESKTOP = "add_icon_to_desktop";
+    public static final String PREF_ADD_TO_OVERLAY_DESKTOP = "add_to_overlay_desktop";
     public static final String PREF_ADD_SHORTCUT = "add_shortcut";
     public static final String PREF_ALT_BUTTON_CONFIG = "alt_button_config";
     public static final String PREF_ANCHOR = "anchor";
@@ -117,6 +119,10 @@ public class Constants {
     public static final String PREF_DASHBOARD_WIDGET_SHORTCUT_SUFFIX = "_shortcut";
     public static final String PREF_DASHBOARD_WIDTH = "dashboard_width";
     public static final String PREF_DESKTOP_DOCK_APPS = "desktop_dock_apps";
+    public static final String PREF_DESKTOP_BACKGROUND = "desktop_background";
+    public static final String PREF_DESKTOP_DRAWER_MODE = "desktop_drawer_mode";
+    public static final String PREF_DESKTOP_ITEMS = "desktop_items";
+    public static final String PREF_DESKTOP_WIDGET_HOST_ID = "desktop_widget_host_id";
     public static final String PREF_DEFAULT_NULL = "null";
     public static final String PREF_DESKTOP_ICONS = "desktop_icons";
     public static final String PREF_DESKTOP_MODE = "desktop_mode";
@@ -270,6 +276,14 @@ public class Constants {
     public static final String EXTRA_ACTION = "action";
     public static final String EXTRA_APPWIDGET_ID = "appWidgetId";
     public static final String EXTRA_CELL_ID = "cellId";
+    public static final String EXTRA_ROW = "row";
+    public static final String EXTRA_COLUMN = "column";
+    public static final String EXTRA_SPAN_X = "span_x";
+    public static final String EXTRA_SPAN_Y = "span_y";
+    public static final String EXTRA_FLOATING = "floating";
+    public static final String EXTRA_PROVIDER = "provider";
+    public static final String EXTRA_LABEL = "label";
+    public static final String EXTRA_REMOVE_ALL = "remove_all";
     public static final String EXTRA_COMPONENT_NAME = "component_name";
     public static final String EXTRA_CONTEXT_MENU_FIX = "context_menu_fix";
     public static final String EXTRA_COUNT = "count";

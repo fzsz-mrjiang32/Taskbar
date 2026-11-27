@@ -276,6 +276,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".activity.DesktopWidgetActivity"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Taskbar.Dialog.FullWidth"
+            android:exported="false" />
+        <activity
             android:name=".activity.ClearDataActivity"
             android:theme="@style/Taskbar.Dialog.Blacklist"/>
         <activity

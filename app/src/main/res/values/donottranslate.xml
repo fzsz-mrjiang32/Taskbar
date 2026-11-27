@@ -117,4 +117,11 @@
         <item>320</item>
     </string-array>
 
+    <string-array name="tb_desktop_background_values">
+        <item>dark</item>
+        <item>light</item>
+        <item>transparent</item>
+        <item>blur</item>
+    </string-array>
+
 </resources>

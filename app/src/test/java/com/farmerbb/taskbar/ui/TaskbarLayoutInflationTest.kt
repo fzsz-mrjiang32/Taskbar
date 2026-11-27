@@ -76,6 +76,20 @@ class TaskbarLayoutInflationTest {
         assertNotNull(layout.findViewById<DesktopPager>(R.id.desktop_pager))
         assertNotNull(layout.findViewById<EditText>(R.id.desktop_search))
         assertNotNull(layout.findViewById<ImageView>(R.id.desktop_close))
+        assertNotNull(layout.findViewById<View>(R.id.desktop_add_widget))
+        assertNotNull(layout.findViewById<View>(R.id.desktop_drawer))
         assertTrue(layout.findViewById<View>(R.id.desktop_pager).measuredHeight > 0)
+    }
+
+    @Test
+    fun `widget picker exposes preview grid and empty state`() {
+        val layout = inflate(R.layout.tb_desktop_widget_picker, 1080, 1920)
+
+        assertNotNull(layout.findViewById<android.widget.GridView>(R.id.widget_picker_grid))
+        assertNotNull(layout.findViewById<View>(R.id.widget_picker_empty))
+
+        val item = inflate(R.layout.tb_desktop_widget_picker_item, 240, 240)
+        assertNotNull(item.findViewById<ImageView>(R.id.widget_preview))
+        assertNotNull(item.findViewById<android.widget.TextView>(R.id.widget_label))
     }
 }

@@ -368,6 +368,12 @@ public class ContextMenuActivity extends PreferenceActivity implements Preferenc
 
             findPreference(PREF_APP_INFO).setOnPreferenceClickListener(this);
             findPreference(PREF_UNINSTALL).setOnPreferenceClickListener(this);
+
+            // 叠加桌面启用时，允许从开始菜单把应用固定到桌面
+            if(U.getBooleanPrefWithDefault(this, PREF_DASHBOARD)) {
+                addPreferencesFromResource(R.xml.tb_pref_context_menu_add_to_desktop);
+                findPreference(PREF_ADD_TO_OVERLAY_DESKTOP).setOnPreferenceClickListener(this);
+            }
         }
     }
 
@@ -696,6 +702,16 @@ public class ContextMenuActivity extends PreferenceActivity implements Preferenc
                     } catch (IllegalArgumentException ignored) {}
                 }
 
+                prepareToClose();
+                break;
+            case PREF_ADD_TO_OVERLAY_DESKTOP:
+                if(entry != null) {
+                    Intent addIntent = new Intent(ACTION_ADD_TO_DESKTOP);
+                    addIntent.putExtra(EXTRA_COMPONENT_NAME, entry.getComponentName());
+                    addIntent.putExtra(EXTRA_LABEL, entry.getLabel());
+                    U.sendBroadcast(this, addIntent);
+                    U.showToast(this, R.string.tb_desktop_add_to_desktop);
+                }
                 prepareToClose();
                 break;
             case PREF_ARRANGE_ICONS:

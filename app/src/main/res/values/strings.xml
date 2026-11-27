@@ -283,6 +283,23 @@
     <string name="tb_desktop_dock_full">The dock is full</string>
     <string name="tb_desktop_app_info">App info</string>
     <string name="tb_desktop_tutorial">Swipe left or right to switch pages. Touch and hold an icon to pin it to the dock.</string>
+    <string name="tb_desktop_add_widget">Add widget</string>
+    <string name="tb_desktop_no_widgets">No widgets available</string>
+    <string name="tb_desktop_add_to_desktop">Add to desktop</string>
+    <string name="tb_desktop_remove_from_desktop">Remove from desktop</string>
+    <string name="tb_desktop_drawer">App drawer</string>
+    <string name="tb_desktop_empty_hint">Touch and hold an app to add it here, or add a widget</string>
+    <string name="tb_desktop_add_widget_action">Add widget</string>
+    <string name="tb_desktop_widget_options">Widget options</string>
+    <string name="tb_desktop_background">Desktop background</string>
+    <string name="tb_desktop_drawer_mode">Use app drawer</string>
+    <string name="tb_desktop_drawer_mode_summary">Show only pinned apps and widgets on the desktop; open the drawer to see all apps</string>
+    <string-array name="tb_desktop_background_list">
+        <item>Dark</item>
+        <item>Light</item>
+        <item>Transparent</item>
+        <item>Blurred wallpaper</item>
+    </string-array>
     <string name="tb_start_menu_size">Start menu size</string>
     <string name="tb_taskbar_size">Taskbar size</string>
     <string name="tb_custom_size_summary">Custom width and height in dp</string>

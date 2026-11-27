@@ -17,6 +17,10 @@
 package com.farmerbb.taskbar.ui;
 
 import android.annotation.SuppressLint;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -26,10 +30,11 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
-import android.content.pm.PackageManager;
+import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Process;
 import android.provider.Settings;
 import android.text.Editable;
@@ -37,7 +42,9 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -50,13 +57,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.farmerbb.taskbar.R;
+import com.farmerbb.taskbar.activity.DesktopWidgetActivity;
 import com.farmerbb.taskbar.helper.DashboardHelper;
 import com.farmerbb.taskbar.util.AppEntry;
+import com.farmerbb.taskbar.util.DesktopBackground;
 import com.farmerbb.taskbar.util.DesktopGeometry;
 import com.farmerbb.taskbar.util.DesktopGrid;
+import com.farmerbb.taskbar.util.DesktopItem;
+import com.farmerbb.taskbar.util.DesktopLayout;
 import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.util.TaskbarPosition;
 import com.farmerbb.taskbar.util.U;
+import com.farmerbb.taskbar.util.WidgetSizeOption;
 import com.farmerbb.taskbar.widget.DesktopPager;
 
 import java.text.Collator;
@@ -72,9 +84,9 @@ import java.util.Map;
 import static com.farmerbb.taskbar.util.Constants.*;
 
 /**
- * Full screen overlay desktop: pages of app icons with labels, a live search field and a
- * configurable dock. Replaces the previous widget-cell dashboard; no app widget hosts are
- * involved, the window simply floats above the current app and below the taskbar.
+ * 全屏叠加桌面：分页的应用抽屉 + 可固定的应用图标与小部件 + 可编辑的停靠栏。
+ * 小部件支持固定到网格或作为独立悬浮窗，尺寸与原生桌面一致地按网格跨度缩放。
+ * 窗口只在桌面打开时挂载，且始终停在任务栏上方，任务栏保持可点击。
  */
 public class OverlayDesktopController extends UIController {
 
@@ -89,15 +101,25 @@ public class OverlayDesktopController extends UIController {
     private DesktopPager pager;
     private EditText searchField;
     private TextView emptyView;
+    private View drawerButton;
+    private View scrim;
     private ViewParams params;
 
     private int columns;
     private int rows;
+    private boolean drawerMode;
+    private boolean showingDrawer;
 
     private final List<AppEntry> allApps = new ArrayList<>();
     private final List<AppEntry> visibleApps = new ArrayList<>();
     private final List<String> dockEntries = new ArrayList<>();
     private final Map<String, Drawable> iconCache = new HashMap<>();
+
+    private DesktopLayout desktop = new DesktopLayout(6, 4);
+    private AppWidgetManager widgetManager;
+    private AppWidgetHost widgetHost;
+    private final Map<Integer, AppWidgetHostView> widgetViews = new HashMap<>();
+    private final Map<Integer, WindowManager.LayoutParams> floatingParams = new HashMap<>();
 
     private boolean shown;
     private boolean attached;
@@ -123,8 +145,53 @@ public class OverlayDesktopController extends UIController {
         @Override
         public void onReceive(Context context, Intent intent) {
             loadApps(() -> {
-                if(shown) applyFilter(searchField.getText().toString());
+                if(shown) rebuildPages();
             });
+        }
+    };
+
+    private final BroadcastReceiver addWidgetReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            int appWidgetId = intent.getIntExtra(EXTRA_APPWIDGET_ID, -1);
+            if(appWidgetId == -1) return;
+
+            String provider = intent.getStringExtra(EXTRA_PROVIDER);
+            String label = intent.getStringExtra(EXTRA_LABEL);
+            int page = intent.getIntExtra(EXTRA_CELL_ID, 0);
+            int row = intent.getIntExtra(EXTRA_ROW, 0);
+            int column = intent.getIntExtra(EXTRA_COLUMN, 0);
+
+            WidgetSizeOption size = new WidgetSizeOption(2, 2).clamp(columns, rows);
+            DesktopItem item = DesktopItem.widget(appWidgetId, provider, label,
+                    page, row, column, size.spanX, size.spanY, false);
+
+            DesktopItem placed = desktop.addAuto(item);
+            if(placed == null) {
+                widgetHost.deleteAppWidgetId(appWidgetId);
+                return;
+            }
+
+            persistDesktop();
+            showingDrawer = false;
+            rebuildPages();
+        }
+    };
+
+    private final BroadcastReceiver addToDesktopReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String component = intent.getStringExtra(EXTRA_COMPONENT_NAME);
+            String label = intent.getStringExtra(EXTRA_LABEL);
+            if(component == null) return;
+
+            DesktopItem placed = desktop.addAuto(
+                    DesktopItem.app(component, label, 0, 0, 0));
+            if(placed == null) return;
+
+            persistDesktop();
+            showingDrawer = false;
+            rebuildPages();
         }
     };
 
@@ -151,6 +218,8 @@ public class OverlayDesktopController extends UIController {
 
         columns = Math.max(3, Math.min(8, U.getIntPrefWithDefault(context, PREF_DASHBOARD_WIDTH)));
         rows = Math.max(2, Math.min(6, U.getIntPrefWithDefault(context, PREF_DASHBOARD_HEIGHT)));
+        drawerMode = pref.getBoolean(PREF_DESKTOP_DRAWER_MODE, true);
+        showingDrawer = !drawerMode;
 
         int taskbarThickness = Math.max(
                 context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size),
@@ -158,21 +227,13 @@ public class OverlayDesktopController extends UIController {
         );
         String position = TaskbarPosition.getTaskbarPosition(context);
         DesktopGeometry geometry = DesktopGeometry.calculate(
-                display.width,
-                display.height,
-                getStatusBarHeight(),
-                position,
-                taskbarThickness,
-                position.startsWith("top"),
-                position.endsWith("left")
+                display.width, display.height, getStatusBarHeight(), position,
+                taskbarThickness, position.startsWith("top"), position.endsWith("left")
         );
 
         params = new ViewParams(
-                geometry.width,
-                geometry.height,
-                Gravity.TOP | Gravity.LEFT,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                geometry.y
+                geometry.width, geometry.height, Gravity.TOP | Gravity.LEFT,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, geometry.y
         );
         params.leftMargin = geometry.x;
 
@@ -181,12 +242,16 @@ public class OverlayDesktopController extends UIController {
         root.setVisibility(View.GONE);
         root.setAlpha(0);
 
+        scrim = root.findViewById(R.id.desktop_scrim);
         pages = root.findViewById(R.id.desktop_pages);
         dock = root.findViewById(R.id.desktop_dock);
         indicator = root.findViewById(R.id.desktop_indicator);
         pager = root.findViewById(R.id.desktop_pager);
         searchField = root.findViewById(R.id.desktop_search);
         emptyView = root.findViewById(R.id.desktop_empty);
+        drawerButton = root.findViewById(R.id.desktop_drawer);
+
+        applyBackground();
 
         TextView dateView = root.findViewById(R.id.desktop_date);
         if(dateView != null) {
@@ -197,25 +262,30 @@ public class OverlayDesktopController extends UIController {
         ImageButton closeButton = root.findViewById(R.id.desktop_close);
         if(closeButton != null) closeButton.setOnClickListener(v -> hideDesktop());
 
+        ImageButton addWidgetButton = root.findViewById(R.id.desktop_add_widget);
+        if(addWidgetButton != null) addWidgetButton.setOnClickListener(v -> openWidgetPicker());
+
+        if(drawerButton != null) drawerButton.setOnClickListener(v -> {
+            showingDrawer = true;
+            rebuildPages();
+        });
+
         root.setOnKeyListener((v, keyCode, event) -> {
             if(keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-                hideDesktop();
+                if(drawerMode && showingDrawer) {
+                    showingDrawer = false;
+                    rebuildPages();
+                } else hideDesktop();
                 return true;
             }
-
             return false;
         });
 
         searchField.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                applyFilter(s.toString());
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                if(showingDrawer) applyFilter(s.toString());
             }
         });
 
@@ -225,23 +295,70 @@ public class OverlayDesktopController extends UIController {
                 hideDesktop();
                 return true;
             }
-
             return false;
         });
 
         pager.setOnPageChangedListener(this::updateIndicatorSelection);
 
+        widgetManager = AppWidgetManager.getInstance(context);
+        widgetHost = new AppWidgetHost(U.wrapContext(context), DesktopWidgetActivity.HOST_ID);
+        try {
+            widgetHost.startListening();
+        } catch (RuntimeException ignored) {}
+
+        loadDesktopItems();
+
         U.registerReceiver(context, toggleReceiver, ACTION_TOGGLE_DASHBOARD);
         U.registerReceiver(context, hideReceiver, ACTION_HIDE_DASHBOARD);
-
+        U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
+        U.registerReceiver(context, addToDesktopReceiver, ACTION_ADD_TO_DESKTOP);
         registerPackageReceiver();
 
-        // The window is only attached while the desktop is open, so a closed desktop can
-        // never intercept touches or steal focus from the foreground app.
         loadApps(() -> {
             loadDock();
-            applyFilter("");
+            rebuildPages();
         });
+    }
+
+    private void applyBackground() {
+        if(scrim == null) return;
+
+        String value = U.getSharedPreferences(context)
+                .getString(PREF_DESKTOP_BACKGROUND, "dark");
+        int argb = DesktopBackground.parse(value);
+
+        if(DesktopBackground.isGradientPreset(value)) {
+            scrim.setBackgroundResource(R.drawable.tb_desktop_scrim);
+        } else if(argb == 0) {
+            scrim.setBackgroundColor(0);
+        } else {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(argb);
+            scrim.setBackground(drawable);
+        }
+    }
+
+    private void loadDesktopItems() {
+        desktop.clear();
+        String stored = U.getSharedPreferences(context).getString(PREF_DESKTOP_ITEMS, "");
+        desktop = new DesktopLayout(columns, rows);
+        for(DesktopItem item : DesktopLayout.deserializeAll(stored)) {
+            DesktopItem clamped = item;
+            if(!item.isFloating()) {
+                WidgetSizeOption size = new WidgetSizeOption(item.spanX, item.spanY).clamp(columns, rows);
+                clamped = new DesktopItem(item.type, item.componentName, item.label, item.appWidgetId,
+                        item.page, Math.min(item.row, rows - size.spanY),
+                        Math.min(item.column, columns - size.spanX),
+                        size.spanX, size.spanY, false);
+            }
+            desktop.add(clamped);
+        }
+    }
+
+    private void persistDesktop() {
+        U.getSharedPreferences(context).edit()
+                .putString(PREF_DESKTOP_ITEMS, DesktopLayout.serializeAll(desktop.getItems()))
+                .apply();
     }
 
     private void registerPackageReceiver() {
@@ -262,9 +379,6 @@ public class OverlayDesktopController extends UIController {
         return id > 0 ? context.getResources().getDimensionPixelSize(id) : 0;
     }
 
-    /**
-     * Reads the launchable app list off the UI thread, then rebuilds the desktop pages.
-     */
     private void loadApps(Runnable onLoaded) {
         LauncherApps launcherApps =
                 (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
@@ -282,9 +396,7 @@ public class OverlayDesktopController extends UIController {
                     result.add(new AppEntry(
                             info.getComponentName().getPackageName(),
                             info.getComponentName().flattenToString(),
-                            info.getLabel().toString(),
-                            null,
-                            false
+                            info.getLabel().toString(), null, false
                     ));
                 }
             } catch (RuntimeException ignored) {}
@@ -308,13 +420,11 @@ public class OverlayDesktopController extends UIController {
 
         Drawable icon = null;
         ComponentName componentName = ComponentName.unflattenFromString(entry.getComponentName());
-
         if(componentName != null) {
             try {
                 icon = context.getPackageManager().getActivityIcon(componentName);
-            } catch (PackageManager.NameNotFoundException ignored) {}
+            } catch (Exception ignored) {}
         }
-
         if(icon == null) icon = entry.getIcon(context);
 
         iconCache.put(entry.getComponentName(), icon);
@@ -326,64 +436,288 @@ public class OverlayDesktopController extends UIController {
 
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.getDefault());
         visibleApps.clear();
-
         for(AppEntry entry : allApps) {
             if(normalized.isEmpty()
                     || entry.getLabel().toLowerCase(Locale.getDefault()).contains(normalized))
                 visibleApps.add(entry);
         }
-
         rebuildPages();
+    }
+
+    /** 当前是否应显示应用抽屉页（抽屉模式关闭时，桌面自身就是全部应用）。 */
+    private boolean shouldShowDrawer() {
+        return showingDrawer || !drawerMode;
     }
 
     private void rebuildPages() {
         if(pages == null) return;
 
         dismissMenu();
+        detachAllFloatingWidgets();
         pages.removeAllViews();
 
-        DesktopGrid grid = new DesktopGrid(columns, rows, visibleApps.size());
+        boolean appsPage = shouldShowDrawer();
+        searchField.setVisibility(appsPage ? View.VISIBLE : View.GONE);
+        if(drawerButton != null)
+            drawerButton.setVisibility(showingDrawer ? View.GONE : View.VISIBLE);
 
-        for(int page = 0; page < grid.getPageCount(); page++) {
-            GridLayout pageView = new GridLayout(context);
-            pageView.setColumnCount(grid.getColumns());
-            pageView.setRowCount(grid.getRows());
-            pageView.setUseDefaultMargins(false);
-            pageView.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
-
-            for(int row = 0; row < grid.getRows(); row++) {
-                for(int column = 0; column < grid.getColumns(); column++) {
-                    int index = grid.indexAt(page, row, column);
-
-                    View child = index == -1
-                            ? new View(context)
-                            : createAppView(visibleApps.get(index));
-
-                    GridLayout.LayoutParams layoutParams = new GridLayout.LayoutParams(
-                            GridLayout.spec(row, 1, 1f),
-                            GridLayout.spec(column, 1, 1f)
-                    );
-                    layoutParams.width = 0;
-                    layoutParams.height = 0;
-
-                    pageView.addView(child, layoutParams);
+        DesktopGrid grid;
+        if(appsPage) {
+            grid = new DesktopGrid(columns, rows, visibleApps.size());
+            for(int page = 0; page < grid.getPageCount(); page++) {
+                GridLayout pageView = createPageGrid(grid);
+                for(int r = 0; r < grid.getRows(); r++) {
+                    for(int c = 0; c < grid.getColumns(); c++) {
+                        int index = grid.indexAt(page, r, c);
+                        View child = index == -1
+                                ? new View(context)
+                                : createAppView(visibleApps.get(index), true);
+                        addCell(pageView, child, r, c);
+                    }
                 }
+                pages.addView(pageView, pageParams());
             }
+        } else {
+            int pageCount = Math.max(1, desktop.getPageCount());
+            grid = new DesktopGrid(columns, rows, 0);
+            for(int page = 0; page < pageCount; page++) {
+                GridLayout pageView = createPageGrid(grid);
+                for(DesktopItem item : desktop.itemsOnPage(page)) {
+                    if(item.isWidget() && item.isFloating()) continue;
 
-            pages.addView(pageView, new LinearLayout.LayoutParams(
-                    pager.getWidth() > 0 ? pager.getWidth() : ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-            ));
+                    View child;
+                    if(item.isWidget())
+                        child = createWidgetView(item);
+                    else {
+                        AppEntry entry = findApp(item.componentName);
+                        child = entry == null ? new View(context) : createAppView(entry, false);
+                    }
+                    addCell(pageView, child, item.row, item.column, item.spanX, item.spanY);
+                }
+                pages.addView(pageView, pageParams());
+            }
         }
 
-        pager.setPageCount(grid.getPageCount());
+        int pageCount = Math.max(1, grid.getPageCount());
+        if(!appsPage) pageCount = Math.max(1, desktop.getPageCount());
+
+        pager.setPageCount(pageCount);
         pager.goToPage(0);
         applyPageWidth();
-        buildIndicator(grid.getPageCount());
+        buildIndicator(pageCount);
 
-        boolean hasApps = !visibleApps.isEmpty();
-        pager.setVisibility(hasApps ? View.VISIBLE : View.GONE);
-        emptyView.setVisibility(hasApps ? View.GONE : View.VISIBLE);
+        boolean hasContent = appsPage ? !visibleApps.isEmpty() : !desktop.getItems().isEmpty();
+        pager.setVisibility(hasContent ? View.VISIBLE : View.GONE);
+        emptyView.setVisibility(hasContent ? View.GONE : View.VISIBLE);
+        if(!hasContent && !appsPage)
+            emptyView.setText(R.string.tb_desktop_empty_hint);
+        else
+            emptyView.setText(R.string.tb_desktop_no_apps);
+
+        attachFloatingWidgets();
+    }
+
+    private GridLayout createPageGrid(DesktopGrid grid) {
+        GridLayout pageView = new GridLayout(context);
+        pageView.setColumnCount(grid.getColumns());
+        pageView.setRowCount(grid.getRows());
+        pageView.setUseDefaultMargins(false);
+        pageView.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
+        return pageView;
+    }
+
+    private LinearLayout.LayoutParams pageParams() {
+        return new LinearLayout.LayoutParams(
+                pager.getWidth() > 0 ? pager.getWidth() : ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        );
+    }
+
+    private void addCell(GridLayout page, View child, int row, int column) {
+        addCell(page, child, row, column, 1, 1);
+    }
+
+    private void addCell(GridLayout page, View child, int row, int column, int spanX, int spanY) {
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                GridLayout.spec(row, spanY, 1f),
+                GridLayout.spec(column, spanX, 1f)
+        );
+        params.width = 0;
+        params.height = 0;
+        page.addView(child, params);
+    }
+
+    private View createAppView(final AppEntry entry, final boolean fromDrawer) {
+        View view = LayoutInflater.from(context).inflate(R.layout.tb_desktop_app_item, null);
+
+        ImageView icon = view.findViewById(R.id.desktop_app_icon);
+        icon.setImageDrawable(getIcon(entry));
+
+        TextView label = view.findViewById(R.id.desktop_app_label);
+        label.setText(entry.getLabel());
+
+        view.setOnClickListener(v -> launchApp(entry, v));
+        view.setOnLongClickListener(v -> {
+            showAppMenu(v, entry, fromDrawer);
+            return true;
+        });
+
+        return view;
+    }
+
+    private View createWidgetView(final DesktopItem item) {
+        FrameLayout container = new FrameLayout(context);
+        container.setPadding(4, 4, 4, 4);
+
+        AppWidgetHostView hostView = widgetViews.get(item.appWidgetId);
+        if(hostView == null) {
+            AppWidgetProviderInfo info = widgetManager.getAppWidgetInfo(item.appWidgetId);
+            if(info == null) {
+                container.addView(missingWidgetView(item));
+                return container;
+            }
+            hostView = widgetHost.createView(U.wrapContext(context), item.appWidgetId, info);
+            hostView.setAppWidget(item.appWidgetId, info);
+            widgetViews.put(item.appWidgetId, hostView);
+        }
+
+        final AppWidgetHostView finalHostView = hostView;
+        ViewParent oldParent = finalHostView.getParent();
+        if(oldParent instanceof ViewGroup) ((ViewGroup) oldParent).removeView(finalHostView);
+        container.addView(finalHostView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        finalHostView.setOnLongClickListener(v -> {
+            showWidgetMenu(v, item);
+            return true;
+        });
+
+        // 尺寸按原生桌面方式：用实际像素尺寸通知 provider 更新
+        container.post(() -> updateWidgetSize(finalHostView, item));
+        return container;
+    }
+
+    private View missingWidgetView(DesktopItem item) {
+        LinearLayout placeholder = new LinearLayout(context);
+        placeholder.setOrientation(LinearLayout.VERTICAL);
+        placeholder.setGravity(Gravity.CENTER);
+        TextView text = new TextView(context);
+        text.setText(item.label);
+        text.setTextColor(context.getResources().getColor(R.color.tb_desktop_text));
+        text.setGravity(Gravity.CENTER);
+        placeholder.addView(text);
+        return placeholder;
+    }
+
+    private void updateWidgetSize(AppWidgetHostView hostView, DesktopItem item) {
+        int width = Math.max(1, pager.getWidth() / columns * item.spanX);
+        int height = Math.max(1, pager.getHeight() / rows * item.spanY);
+        try {
+            hostView.updateAppWidgetSize(null, width, height, width, height);
+        } catch (RuntimeException ignored) {}
+    }
+
+    private void attachFloatingWidgets() {
+        if(shouldShowDrawer()) return;
+
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(windowManager == null) return;
+
+        int displayWidth = pager.getWidth() > 0 ? pager.getWidth() : 1;
+        int displayHeight = pager.getHeight() > 0 ? pager.getHeight() : 1;
+
+        for(DesktopItem item : desktop.getItems()) {
+            if(!item.isWidget() || !item.isFloating()) continue;
+
+            AppWidgetHostView hostView = widgetViews.get(item.appWidgetId);
+            if(hostView == null) {
+                AppWidgetProviderInfo info = widgetManager.getAppWidgetInfo(item.appWidgetId);
+                if(info == null) continue;
+                hostView = widgetHost.createView(U.wrapContext(context), item.appWidgetId, info);
+                hostView.setAppWidget(item.appWidgetId, info);
+                widgetViews.put(item.appWidgetId, hostView);
+            }
+
+            ViewParent oldParent = hostView.getParent();
+            if(oldParent instanceof ViewGroup) ((ViewGroup) oldParent).removeView(hostView);
+
+            int width = Math.max(1, displayWidth * item.spanX / columns);
+            int height = Math.max(1, displayHeight * item.spanY / rows);
+            WindowManager.LayoutParams wmParams = new WindowManager.LayoutParams(
+                    width, height, U.getOverlayType(),
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    PixelFormat.TRANSLUCENT
+            );
+            wmParams.gravity = Gravity.TOP | Gravity.LEFT;
+            wmParams.x = params.leftMargin + displayWidth * item.column / columns;
+            wmParams.y = params.bottomMargin + displayHeight * item.row / rows;
+            floatingParams.put(item.appWidgetId, wmParams);
+
+            attachDragListener(hostView, item, wmParams, windowManager, displayWidth, displayHeight);
+            try {
+                windowManager.addView(hostView, wmParams);
+            } catch (Exception ignored) {
+                floatingParams.remove(item.appWidgetId);
+            }
+        }
+    }
+
+    private void attachDragListener(final AppWidgetHostView view,
+                                    final DesktopItem item,
+                                    final WindowManager.LayoutParams wmParams,
+                                    final WindowManager windowManager,
+                                    final int viewWidth,
+                                    final int viewHeight) {
+        final int appWidgetId = item.appWidgetId;
+        final float[] lastRaw = new float[2];
+        view.setOnTouchListener((v, event) -> {
+            if(!floatingParams.containsKey(appWidgetId)) return false;
+
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lastRaw[0] = event.getRawX();
+                    lastRaw[1] = event.getRawY();
+                    view.setAlpha(0.85f);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    // 位移增量来自相邻两次的原始坐标之差，不是 getX()/getRawX() 的窗口偏移
+                    wmParams.x += (int) (event.getRawX() - lastRaw[0]);
+                    wmParams.y += (int) (event.getRawY() - lastRaw[1]);
+                    lastRaw[0] = event.getRawX();
+                    lastRaw[1] = event.getRawY();
+                    try { windowManager.updateViewLayout(view, wmParams); } catch (Exception ignored) {}
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    view.setAlpha(1f);
+                    // 松手后吸附到网格，位置随布局持久化
+                    int localX = wmParams.x - params.leftMargin;
+                    int localY = wmParams.y - params.bottomMargin;
+                    item.column = DesktopLayout.clampColumn(
+                            localX, viewWidth, Math.max(1, columns - item.spanX + 1));
+                    item.row = DesktopLayout.clampRow(
+                            localY, viewHeight, Math.max(1, rows - item.spanY + 1));
+                    persistDesktop();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void detachAllFloatingWidgets() {
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(windowManager == null) return;
+
+        for(Map.Entry<Integer, WindowManager.LayoutParams> entry : floatingParams.entrySet()) {
+            AppWidgetHostView view = widgetViews.get(entry.getKey());
+            if(view != null) {
+                try { windowManager.removeView(view); } catch (Exception ignored) {}
+            }
+        }
+        floatingParams.clear();
     }
 
     private void applyPageWidth() {
@@ -399,31 +733,7 @@ public class OverlayDesktopController extends UIController {
             });
             return;
         }
-
         pager.applyPageWidth(width);
-    }
-
-    private View createAppView(final AppEntry entry) {
-        View view = LayoutInflater.from(context).inflate(R.layout.tb_desktop_app_item, null);
-
-        ImageView icon = view.findViewById(R.id.desktop_app_icon);
-        icon.setImageDrawable(getIcon(entry));
-
-        TextView label = view.findViewById(R.id.desktop_app_label);
-        label.setText(entry.getLabel());
-
-        view.setOnClickListener(v -> launchApp(entry, v));
-        view.setOnLongClickListener(v -> {
-            showAppMenu(v, entry);
-            return true;
-        });
-
-        return view;
-    }
-
-    private void launchApp(AppEntry entry, View source) {
-        hideDesktop();
-        U.launchApp(context, entry, null, false, false, source);
     }
 
     private void buildIndicator(int pageCount) {
@@ -436,23 +746,18 @@ public class OverlayDesktopController extends UIController {
         for(int i = 0; i < pageCount; i++) {
             View dot = new View(context);
             dot.setBackgroundResource(R.drawable.tb_desktop_dot);
-
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(size, size);
-            layoutParams.setMargins(margin, 0, margin, 0);
-            dot.setLayoutParams(layoutParams);
-
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.setMargins(margin, 0, margin, 0);
+            dot.setLayoutParams(lp);
             final int page = i;
             dot.setOnClickListener(v -> pager.goToPage(page));
-
             indicator.addView(dot);
         }
-
         updateIndicatorSelection(pager.getCurrentPage());
     }
 
     private void updateIndicatorSelection(int currentPage) {
         if(indicator == null) return;
-
         for(int i = 0; i < indicator.getChildCount(); i++) {
             View dot = indicator.getChildAt(i);
             dot.setAlpha(i == currentPage ? 1f : 0.32f);
@@ -463,7 +768,6 @@ public class OverlayDesktopController extends UIController {
 
     private void loadDock() {
         dockEntries.clear();
-
         SharedPreferences pref = U.getSharedPreferences(context);
         String stored = pref.getString(PREF_DESKTOP_DOCK_APPS, "");
         if(stored != null && !stored.isEmpty()) {
@@ -472,20 +776,16 @@ public class OverlayDesktopController extends UIController {
                     dockEntries.add(component);
             }
         }
-
         if(dockEntries.isEmpty()) {
             for(int i = 0; i < Math.min(DOCK_SLOTS, allApps.size()); i++)
                 dockEntries.add(allApps.get(i).getComponentName());
         }
-
         buildDockViews();
     }
 
     private AppEntry findApp(String componentName) {
-        for(AppEntry entry : allApps) {
+        for(AppEntry entry : allApps)
             if(entry.getComponentName().equals(componentName)) return entry;
-        }
-
         return null;
     }
 
@@ -510,10 +810,8 @@ public class OverlayDesktopController extends UIController {
                 removeFromDock(entry);
                 return true;
             });
-
-            LinearLayout.LayoutParams layoutParams =
-                    new LinearLayout.LayoutParams(iconSize + padding * 2, iconSize + padding * 2);
-            dock.addView(icon, layoutParams);
+            dock.addView(icon, new LinearLayout.LayoutParams(
+                    iconSize + padding * 2, iconSize + padding * 2));
         }
     }
 
@@ -523,20 +821,16 @@ public class OverlayDesktopController extends UIController {
             if(builder.length() > 0) builder.append(DOCK_SEPARATOR);
             builder.append(component);
         }
-
         U.getSharedPreferences(context).edit()
-                .putString(PREF_DESKTOP_DOCK_APPS, builder.toString())
-                .apply();
+                .putString(PREF_DESKTOP_DOCK_APPS, builder.toString()).apply();
     }
 
     private void addToDock(AppEntry entry) {
         if(dockEntries.contains(entry.getComponentName())) return;
-
         if(dockEntries.size() >= DOCK_SLOTS) {
             U.showToast(context, R.string.tb_desktop_dock_full);
             return;
         }
-
         dockEntries.add(entry.getComponentName());
         persistDock();
         buildDockViews();
@@ -552,26 +846,35 @@ public class OverlayDesktopController extends UIController {
         return dockEntries.contains(entry.getComponentName());
     }
 
-    private void showAppMenu(View anchor, final AppEntry entry) {
+    private void showAppMenu(View anchor, final AppEntry entry, final boolean fromDrawer) {
         dismissMenu();
 
         final FrameLayout layer = new FrameLayout(context);
         layer.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         layer.setOnClickListener(v -> dismissMenu());
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-
         GradientDrawable background = new GradientDrawable();
         background.setColor(context.getResources().getColor(R.color.tb_start_menu_background_dark));
         background.setCornerRadius(18 * context.getResources().getDisplayMetrics().density);
         card.setBackground(background);
-
         int padding = Math.round(8 * context.getResources().getDisplayMetrics().density);
         card.setPadding(padding, padding, padding, padding);
+
+        if(fromDrawer || isOnDesktop(entry)) {
+            card.addView(createMenuItem(
+                    isOnDesktop(entry)
+                            ? R.string.tb_desktop_remove_from_desktop
+                            : R.string.tb_desktop_add_to_desktop,
+                    v -> {
+                        if(isOnDesktop(entry)) removeFromDesktop(entry);
+                        else addToDesktop(entry);
+                        dismissMenu();
+                    }
+            ));
+        }
 
         card.addView(createMenuItem(
                 isInDock(entry) ? R.string.tb_desktop_remove_dock : R.string.tb_desktop_add_dock,
@@ -593,10 +896,132 @@ public class OverlayDesktopController extends UIController {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
         cardParams.gravity = Gravity.CENTER;
-
         layer.addView(card, cardParams);
         root.addView(layer);
         menuCard = layer;
+    }
+
+    private boolean isOnDesktop(AppEntry entry) {
+        for(DesktopItem item : desktop.getItems())
+            if(!item.isWidget() && entry.getComponentName().equals(item.componentName)) return true;
+        return false;
+    }
+
+    private void addToDesktop(AppEntry entry) {
+        DesktopItem placed = desktop.addAuto(
+                DesktopItem.app(entry.getComponentName(), entry.getLabel(), 0, 0, 0));
+        if(placed == null) return;
+        persistDesktop();
+        rebuildPages();
+    }
+
+    private void removeFromDesktop(AppEntry entry) {
+        desktop.removeComponent(entry.getComponentName());
+        persistDesktop();
+        rebuildPages();
+    }
+
+    private void showWidgetMenu(View anchor, final DesktopItem item) {
+        dismissMenu();
+
+        final FrameLayout layer = new FrameLayout(context);
+        layer.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        layer.setOnClickListener(v -> dismissMenu());
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(context.getResources().getColor(R.color.tb_start_menu_background_dark));
+        background.setCornerRadius(18 * context.getResources().getDisplayMetrics().density);
+        card.setBackground(background);
+        int padding = Math.round(8 * context.getResources().getDisplayMetrics().density);
+        card.setPadding(padding, padding, padding, padding);
+
+        card.addView(createMenuItem(R.string.tb_widget_resize, v -> {
+            dismissMenu();
+            showWidgetSizeDialog(item);
+        }));
+
+        card.addView(createMenuItem(
+                item.isFloating() ? R.string.tb_widget_stop_floating : R.string.tb_widget_make_floating,
+                v -> {
+                    dismissMenu();
+                    toggleWidgetFloating(item);
+                }
+        ));
+
+        card.addView(createMenuItem(R.string.tb_remove_widget, v -> {
+            dismissMenu();
+            removeWidget(item);
+        }));
+
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
+                Math.round(220 * context.getResources().getDisplayMetrics().density),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        cardParams.gravity = Gravity.CENTER;
+        layer.addView(card, cardParams);
+        root.addView(layer);
+        menuCard = layer;
+    }
+
+    private void showWidgetSizeDialog(final DesktopItem item) {
+        String[] spanValues = context.getResources().getStringArray(R.array.tb_widget_size_spans);
+        CharSequence[] labels = context.getResources().getTextArray(R.array.tb_widget_sizes);
+
+        final int[] chosen = {0};
+        for(int i = 0; i < spanValues.length; i++) {
+            WidgetSizeOption option = WidgetSizeOption.parse(spanValues[i]);
+            if(option.spanX == item.spanX && option.spanY == item.spanY) {
+                chosen[0] = i;
+                break;
+            }
+        }
+
+        new android.app.AlertDialog.Builder(U.wrapContext(context))
+                .setTitle(R.string.tb_widget_size)
+                .setSingleChoiceItems(labels, chosen[0], (dialog, which) -> {
+                    WidgetSizeOption option = WidgetSizeOption
+                            .parse(spanValues[which]).clamp(columns, rows);
+                    item.spanX = option.spanX;
+                    item.spanY = option.spanY;
+                    persistDesktop();
+                    rebuildPages();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.tb_action_cancel, null)
+                .show();
+    }
+
+    private void toggleWidgetFloating(DesktopItem item) {
+        item.floating = !item.floating;
+        persistDesktop();
+        rebuildPages();
+    }
+
+    private void removeWidget(DesktopItem item) {
+        detachFloatingWidget(item.appWidgetId);
+        desktop.removeWidget(item.appWidgetId);
+        widgetViews.remove(item.appWidgetId);
+        try {
+            widgetHost.deleteAppWidgetId(item.appWidgetId);
+        } catch (RuntimeException ignored) {}
+        persistDesktop();
+        rebuildPages();
+    }
+
+    private void detachFloatingWidget(int appWidgetId) {
+        WindowManager.LayoutParams wmParams = floatingParams.remove(appWidgetId);
+        if(wmParams == null) return;
+
+        AppWidgetHostView view = widgetViews.get(appWidgetId);
+        if(view == null) return;
+        try {
+            WindowManager windowManager =
+                    (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            if(windowManager != null) windowManager.removeView(view);
+        } catch (Exception ignored) {}
     }
 
     private View createMenuItem(int titleRes, View.OnClickListener listener) {
@@ -622,9 +1047,25 @@ public class OverlayDesktopController extends UIController {
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(Uri.parse("package:" + entry.getPackageName()));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
         try {
             context.startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {}
+    }
+
+    private void launchApp(AppEntry entry, View source) {
+        hideDesktop();
+        U.launchApp(context, entry, null, false, false, source);
+    }
+
+    private void openWidgetPicker() {
+        Intent intent = new Intent(context, DesktopWidgetActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.putExtra(EXTRA_CELL_ID, pager.getCurrentPage());
+        intent.putExtra(EXTRA_ROW, 0);
+        intent.putExtra(EXTRA_COLUMN, 0);
+        try {
+            context.startActivity(intent);
+            U.sendBroadcast(context, ACTION_TEMP_HIDE_TASKBAR);
         } catch (ActivityNotFoundException ignored) {}
     }
 
@@ -649,11 +1090,15 @@ public class OverlayDesktopController extends UIController {
 
         root.requestFocus();
 
-        // Rebuild from preferences so grid changes made in settings apply immediately.
         columns = Math.max(3, Math.min(8, U.getIntPrefWithDefault(context, PREF_DASHBOARD_WIDTH)));
         rows = Math.max(2, Math.min(6, U.getIntPrefWithDefault(context, PREF_DASHBOARD_HEIGHT)));
+        drawerMode = U.getSharedPreferences(context).getBoolean(PREF_DESKTOP_DRAWER_MODE, true);
+        showingDrawer = !drawerMode;
+
+        applyBackground();
+        loadDesktopItems();
         loadDock();
-        applyFilter("");
+        rebuildPages();
 
         root.animate()
                 .alpha(1f)
@@ -677,6 +1122,7 @@ public class OverlayDesktopController extends UIController {
         shown = false;
         dismissMenu();
         hideKeyboard();
+        detachAllFloatingWidgets();
 
         if(searchField != null) searchField.setText("");
 
@@ -689,12 +1135,9 @@ public class OverlayDesktopController extends UIController {
                         if(shown || root == null) return;
 
                         root.setVisibility(View.GONE);
-
                         if(attached && host != null) {
-                            try {
-                                host.removeView(root);
-                            } catch (IllegalArgumentException ignored) {}
-
+                            try { host.removeView(root); }
+                            catch (IllegalArgumentException ignored) {}
                             attached = false;
                         }
                     }
@@ -706,7 +1149,6 @@ public class OverlayDesktopController extends UIController {
 
     private void hideKeyboard() {
         if(searchField == null) return;
-
         InputMethodManager imm =
                 (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
         if(imm != null) imm.hideSoftInputFromWindow(searchField.getWindowToken(), 0);
@@ -717,17 +1159,14 @@ public class OverlayDesktopController extends UIController {
     @Override
     public void onRecreateHost(UIHost host) {
         if(root != null) {
+            detachAllFloatingWidgets();
             if(attached) {
-                try {
-                    host.removeView(root);
-                } catch (IllegalArgumentException ignored) {}
+                try { host.removeView(root); } catch (IllegalArgumentException ignored) {}
             }
-
             root = null;
             attached = false;
 
-            if(U.canDrawOverlays(context))
-                drawDesktop(host);
+            if(U.canDrawOverlays(context)) drawDesktop(host);
             else {
                 U.getSharedPreferences(context).edit().putBoolean(PREF_TASKBAR_ACTIVE, false).apply();
                 host.terminate();
@@ -738,25 +1177,29 @@ public class OverlayDesktopController extends UIController {
     @Override
     public void onDestroyHost(UIHost host) {
         dismissMenu();
+        detachAllFloatingWidgets();
 
         if(root != null && attached) {
-            try {
-                host.removeView(root);
-            } catch (IllegalArgumentException ignored) {}
+            try { host.removeView(root); } catch (IllegalArgumentException ignored) {}
         }
 
         root = null;
         attached = false;
         shown = false;
 
+        if(widgetHost != null) {
+            try { widgetHost.stopListening(); } catch (RuntimeException ignored) {}
+        }
+        widgetViews.clear();
+
         U.unregisterReceiver(context, toggleReceiver);
         U.unregisterReceiver(context, hideReceiver);
+        U.unregisterReceiver(context, addWidgetReceiver);
+        U.unregisterReceiver(context, addToDesktopReceiver);
 
         if(packageReceiverRegistered) {
-            try {
-                context.unregisterReceiver(packageReceiver);
-            } catch (IllegalArgumentException ignored) {}
-
+            try { context.unregisterReceiver(packageReceiver); }
+            catch (IllegalArgumentException ignored) {}
             packageReceiverRegistered = false;
         }
 

@@ -2,8 +2,20 @@
 
 ## Changelog for Taskbar 6.2.3
 
-This update reworks the dashboard, fixes two visual defects in the taskbar UI, and gives the
-fork its own application ID so it can be installed alongside the original Taskbar.
+This update turns the overlay desktop into a full launcher-style workspace, fixes two visual
+defects in the taskbar UI, and gives the fork its own application ID so it can be installed
+alongside the original Taskbar.
+
+### Launcher-style overlay desktop
+
+The app grid is now a real desktop. Apps can be pinned to it from the start menu ("Add to
+overlay desktop") or from the app drawer, and Android app widgets can be added from a preview
+grid that mirrors the phone launcher's "Add widget" menu. Widgets can be fixed into the grid or
+kept as floating windows that can be dragged and snapped to cells; their size is chosen from
+the same span presets as the original dashboard, so scaling matches a stock launcher. A drawer
+toggle keeps the desktop clean (pinned items only) or shows every app, and the background is
+configurable with Dark, Light, Transparent and Blurred options. The grid rows and columns are
+user configurable, and the layout is persisted across restarts.
 
 ### Side-by-side installation
 

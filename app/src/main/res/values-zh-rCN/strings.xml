@@ -283,6 +283,23 @@
     <string name="tb_desktop_dock_full">停靠栏已满</string>
     <string name="tb_desktop_app_info">应用信息</string>
     <string name="tb_desktop_tutorial">左右滑动切换页面，长按图标可固定到停靠栏</string>
+    <string name="tb_desktop_add_widget">添加小部件</string>
+    <string name="tb_desktop_no_widgets">没有可用的小部件</string>
+    <string name="tb_desktop_add_to_desktop">添加到叠加桌面</string>
+    <string name="tb_desktop_remove_from_desktop">从叠加桌面移除</string>
+    <string name="tb_desktop_drawer">应用抽屉</string>
+    <string name="tb_desktop_empty_hint">长按应用添加到这里，或添加一个小部件</string>
+    <string name="tb_desktop_add_widget_action">添加小部件</string>
+    <string name="tb_desktop_widget_options">小部件选项</string>
+    <string name="tb_desktop_background">桌面背景</string>
+    <string name="tb_desktop_drawer_mode">使用应用抽屉</string>
+    <string name="tb_desktop_drawer_mode_summary">桌面只显示固定的应用和小部件，打开抽屉查看全部应用</string>
+    <string-array name="tb_desktop_background_list">
+        <item>深色</item>
+        <item>浅色</item>
+        <item>透明</item>
+        <item>模糊壁纸</item>
+    </string-array>
     <string name="tb_start_menu_size">开始菜单尺寸</string>
     <string name="tb_taskbar_size">任务栏尺寸</string>
     <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>

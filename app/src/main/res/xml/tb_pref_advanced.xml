@@ -38,6 +38,21 @@
         android:dependency="dashboard"
         android:title="@string/tb_dashboard_grid_size" />
 
+    <CheckBoxPreference
+        android:defaultValue="true"
+        android:key="desktop_drawer_mode"
+        android:dependency="dashboard"
+        android:title="@string/tb_desktop_drawer_mode"
+        android:summary="@string/tb_desktop_drawer_mode_summary" />
+
+    <ListPreference
+        android:defaultValue="dark"
+        android:entries="@array/tb_desktop_background_list"
+        android:entryValues="@array/tb_desktop_background_values"
+        android:key="desktop_background"
+        android:dependency="dashboard"
+        android:title="@string/tb_desktop_background" />
+
     <Preference
         android:key="dashboard_reset"
         android:dependency="dashboard"

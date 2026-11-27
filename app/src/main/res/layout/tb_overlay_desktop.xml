@@ -71,15 +71,44 @@
 
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/desktop_close"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/tb_desktop_round_button"
-                android:contentDescription="@string/tb_desktop_close"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/tb_desktop_close" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/desktop_add_widget"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/tb_desktop_round_button"
+                    android:contentDescription="@string/tb_desktop_add_widget_action"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/tb_desktop_add" />
+
+                <ImageButton
+                    android:id="@+id/desktop_drawer"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/tb_desktop_round_button"
+                    android:contentDescription="@string/tb_desktop_drawer"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/tb_desktop_drawer" />
+
+                <ImageButton
+                    android:id="@+id/desktop_close"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/tb_desktop_round_button"
+                    android:contentDescription="@string/tb_desktop_close"
+                    android:padding="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/tb_desktop_close" />
+
+            </LinearLayout>
 
         </LinearLayout>
 
