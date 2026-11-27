@@ -199,12 +199,19 @@ public class StartMenuController extends UIController {
 
         startMenu = layout.findViewById(R.id.start_menu);
         float density = context.getResources().getDisplayMetrics().density;
+
+        // Upstream uses the widths from the density/size-specific resources. An explicit
+        // custom size is opt-in, so the default stays compact on tablets.
+        boolean customSize = pref.contains(PREF_START_MENU_CUSTOM_WIDTH)
+                || pref.contains(PREF_START_MENU_CUSTOM_HEIGHT);
         int menuWidth = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_WIDTH, 180) * density);
-        int menuHeight = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
-        ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
-        startMenuParams.width = menuWidth;
-        startMenuParams.height = menuHeight;
-        startMenu.setLayoutParams(startMenuParams);
+        if(customSize) {
+            int menuHeight = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
+            ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
+            startMenuParams.width = menuWidth;
+            startMenuParams.height = menuHeight;
+            startMenu.setLayoutParams(startMenuParams);
+        }
 
         GradientDrawable menuBackground = new GradientDrawable();
         menuBackground.setColor(U.getBackgroundTint(context));
@@ -339,9 +346,11 @@ public class StartMenuController extends UIController {
             });
 
             View childLayout = layout.findViewById(R.id.search_view_child_layout);
-            ViewGroup.LayoutParams childLayoutParams = childLayout.getLayoutParams();
-            childLayoutParams.width = menuWidth;
-            childLayout.setLayoutParams(childLayoutParams);
+            if(customSize) {
+                ViewGroup.LayoutParams childLayoutParams = childLayout.getLayoutParams();
+                childLayoutParams.width = menuWidth;
+                childLayout.setLayoutParams(childLayoutParams);
+            }
             if(pref.getBoolean(PREF_TRANSPARENT_START_MENU, false))
                 childLayout.setBackgroundColor(0);
 

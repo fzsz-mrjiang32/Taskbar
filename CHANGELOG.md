@@ -37,6 +37,11 @@ gone.
 
 * App lists refresh automatically when packages are installed, removed or updated.
 
+* The floating taskbar and start menu no longer inherit a fixed 480dp width. The fork had
+  replaced upstream's `WRAP_CONTENT` <-> `MATCH_PARENT` switching with a custom size default,
+  so on a tablet the collapsed bar and the menu covered about a third of the screen. Sizing is
+  back to the upstream content/resource driven behaviour; a custom size is now opt-in.
+
 ## Older Changelogs
 
 ## Changelog for Taskbar 6.2

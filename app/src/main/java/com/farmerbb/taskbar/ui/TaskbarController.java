@@ -262,19 +262,26 @@ public class TaskbarController extends UIController {
         // Initialize views
         SharedPreferences pref = U.getSharedPreferences(context);
         float density = context.getResources().getDisplayMetrics().density;
-        final int iconSize = context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size);
-        // "Taskbar size" is expressed as length x thickness, independent of orientation
+
+        // Upstream sizes the overlay from its content (WRAP_CONTENT) and only switches one
+        // dimension to MATCH_PARENT while recents need the full screen. A custom size is an
+        // explicit opt-in; without it a 480dp default would cover a third of a tablet.
+        boolean customSize = pref.contains(PREF_TASKBAR_CUSTOM_WIDTH)
+                || pref.contains(PREF_TASKBAR_CUSTOM_HEIGHT);
         final int taskbarLength = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
-        final int taskbarThickness = Math.max(
-                iconSize,
-                Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
-        );
-        if(positionIsVertical) {
-            params.width = taskbarThickness;
-            params.height = taskbarLength;
-        } else {
-            params.width = taskbarLength;
-            params.height = taskbarThickness;
+        if(customSize) {
+            int iconSize = context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size);
+            int taskbarThickness = Math.max(
+                    iconSize,
+                    Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
+            );
+            if(positionIsVertical) {
+                params.width = taskbarThickness;
+                params.height = taskbarLength;
+            } else {
+                params.width = taskbarLength;
+                params.height = taskbarThickness;
+            }
         }
         boolean altButtonConfig = pref.getBoolean(PREF_ALT_BUTTON_CONFIG, false);
 
@@ -284,8 +291,10 @@ public class TaskbarController extends UIController {
 
         int backgroundTint = U.getBackgroundTint(context);
         int accentColor = U.getAccentColor(context);
-        layout.setMinimumWidth(params.width);
-        layout.setMinimumHeight(params.height);
+        if(customSize) {
+            layout.setMinimumWidth(params.width);
+            layout.setMinimumHeight(params.height);
+        }
         layout.setGravity(Gravity.CENTER);
 
         if(altButtonConfig) {
@@ -398,11 +407,15 @@ public class TaskbarController extends UIController {
             if(positionIsVertical) {
                 newParams = matchParent
                         ? params.updateHeight(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateHeight(taskbarLength);
+                        : params.updateHeight(customSize
+                                ? taskbarLength
+                                : WindowManager.LayoutParams.WRAP_CONTENT);
             } else {
                 newParams = matchParent
                         ? params.updateWidth(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateWidth(taskbarLength);
+                        : params.updateWidth(customSize
+                                ? taskbarLength
+                                : WindowManager.LayoutParams.WRAP_CONTENT);
             }
 
             try {
