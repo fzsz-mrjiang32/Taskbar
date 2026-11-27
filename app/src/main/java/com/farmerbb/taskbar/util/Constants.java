@@ -116,6 +116,7 @@ public class Constants {
     public static final String PREF_DASHBOARD_WIDGET_PROVIDER_SUFFIX = "_provider";
     public static final String PREF_DASHBOARD_WIDGET_SHORTCUT_SUFFIX = "_shortcut";
     public static final String PREF_DASHBOARD_WIDTH = "dashboard_width";
+    public static final String PREF_DESKTOP_DOCK_APPS = "desktop_dock_apps";
     public static final String PREF_DEFAULT_NULL = "null";
     public static final String PREF_DESKTOP_ICONS = "desktop_icons";
     public static final String PREF_DESKTOP_MODE = "desktop_mode";

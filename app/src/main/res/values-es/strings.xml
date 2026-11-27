@@ -276,7 +276,6 @@
     <string name="tb_click_to_add_widget">Clic para añadir widget</string>
     <string name="tb_remove_widget">Quitar widget</string>
     <string name="tb_are_you_sure">¿Estás seguro?</string>
-    <string name="tb_dashboard_tutorial">Clic en algún lugar de la pantalla para añadir un widget al dashboard</string>
 
     <string name="tb_pref_title_accent_color">Color de acento</string>
     <string name="tb_reset_colors">Restablecer colores a los iniciales</string>

@@ -77,7 +77,6 @@ Uprawnienie to jest używane tylko do wykonywania czynności naciśnięcia przyc
 <string name="tb_dashboard">Włącz obsługę widżetów</string>
 <string name="tb_dashboard_description">Dodaj przycisk do Taskbar, który wyświetli widżety po naciśnięciu</string>
 <string name="tb_dashboard_grid_size">Rozmiar siatki pulpitu widżetów</string>
-<string name="tb_dashboard_tutorial">Kliknij w dowolnym miejscu ekranu, aby dodać widżet do pulpitu</string>
 <string name="tb_dialog_donate_message">"Wspieraj rozwój Taskbar poprzez aktualizację do Wersji dla darczyńców dla %1$s!
 
 Wersja dla darczyńców jest identyczna z bezpłatną wersją, a Twoje preferencje zostaną automatycznie przeniesione.

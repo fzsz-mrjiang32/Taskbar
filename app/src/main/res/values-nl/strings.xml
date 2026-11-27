@@ -276,7 +276,6 @@
     <string name="tb_click_to_add_widget">Druk om widget toe te voegen</string>
     <string name="tb_remove_widget">Widget verwijderen</string>
     <string name="tb_are_you_sure">Weet je het zeker?</string>
-    <string name="tb_dashboard_tutorial">Druk ergens op het scherm om een widget toe te voegen aan het overzicht</string>
 
     <string name="tb_pref_title_accent_color">Accentkleur</string>
     <string name="tb_reset_colors">Standaardwaarden</string>

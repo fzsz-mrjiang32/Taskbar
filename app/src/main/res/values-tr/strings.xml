@@ -73,7 +73,6 @@ Bu izin sadece düğme basma eylemlerini gerçekleştirmek için kullanılır ve
 <string name="tb_dashboard">Widget desteğini aktif et</string>
 <string name="tb_dashboard_description">Taskbar widget için buton ekle</string>
 <string name="tb_dashboard_grid_size">Widget gösterge tablosu ızgarası boyutu</string>
-<string name="tb_dashboard_tutorial">Gösterge tablosuna bir widget eklemek için ekranda herhangi bir yeri tıkla</string>
 <string name="tb_dialog_donate_message">"Taskbar gelişimini desteklemek için %1$s!
 
 Bağış sürümü ücretsiz sürümle aynıdır ve tercihleriniz otomatik olarak aktarılacaktır.

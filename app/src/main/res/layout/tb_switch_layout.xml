@@ -33,9 +33,11 @@
 
     <androidx.appcompat.widget.SwitchCompat
         android:id="@+id/the_switch"
+        style="@style/Taskbar.Switch"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
+        android:contentDescription="@string/tb_start_taskbar"
         android:paddingEnd="12dp"/>
 
 </LinearLayout>

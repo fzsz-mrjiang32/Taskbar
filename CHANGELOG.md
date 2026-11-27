@@ -1,5 +1,34 @@
 <!-- Don't forget to bump the latestChangelogVersion inside MainActivity -->
 
+## Changelog for Taskbar 6.2.3
+
+This update reworks the dashboard and fixes two visual defects in the taskbar UI.
+
+### New overlay desktop
+
+The widget dashboard has been replaced by an overlay desktop, modelled after open source
+launchers: pages of app icons with labels, live search, page indicators and a five slot dock
+that can be edited by touching and holding an icon. The desktop is drawn as its own overlay
+window which stops just short of the taskbar, so the taskbar stays clickable while the desktop
+is open. App widgets, widget hosting and the per-cell "click twice to place a widget" flow are
+gone.
+
+### Fixes
+
+* The switch in the app bar no longer uses the theme accent for its checked state. Because the
+  accent colour is identical to the app bar colour, an enabled switch looked disabled; the
+  switch now uses dedicated high contrast thumb and track tints.
+
+* The taskbar collapse button is a fixed 28dp square in every layout. It previously inherited
+  the full taskbar height in horizontal layouts, which stretched it into a narrow bar.
+
+* Vertical taskbars no longer request the horizontal taskbar width, which made the window wider
+  than the bar itself.
+
+* App lists refresh automatically when packages are installed, removed or updated.
+
+## Older Changelogs
+
 ## Changelog for Taskbar 6.2
 
 This is mostly a behind-the-scenes update, containing the following changes and fixes:

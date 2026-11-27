@@ -28,6 +28,25 @@
     <color name="tb_settings_icon_color">#000000</color>
     <color name="tb_settings_icon_color_dark">#FFFFFF</color>
 
+    <!-- Switch colors: the toolbar uses colorPrimary as background, so the switch must
+         not reuse colorAccent/colorPrimary for its checked state, otherwise the thumb
+         and track blend into the toolbar and an enabled switch looks disabled. -->
+    <color name="tb_switch_thumb_on">#FFFFFFFF</color>
+    <color name="tb_switch_thumb_off">#99FFFFFF</color>
+    <color name="tb_switch_thumb_disabled">#4DFFFFFF</color>
+    <color name="tb_switch_track_on">#5CFFFFFF</color>
+    <color name="tb_switch_track_off">#21FFFFFF</color>
+    <color name="tb_switch_track_disabled">#14FFFFFF</color>
+
+    <!-- Overlay desktop -->
+    <color name="tb_desktop_scrim">#D9141218</color>
+    <color name="tb_desktop_scrim_end">#F2141218</color>
+    <color name="tb_desktop_surface">#1FFFFFFF</color>
+    <color name="tb_desktop_surface_strong">#2EFFFFFF</color>
+    <color name="tb_desktop_text">#FFE6E0E9</color>
+    <color name="tb_desktop_text_secondary">#B3E6E0E9</color>
+    <color name="tb_desktop_divider">#1FFFFFFF</color>
+
     <color name="tb_red">#FF0000</color>
     <color name="tb_green">#00FF00</color>
     <color name="tb_blue">#0000FF</color>

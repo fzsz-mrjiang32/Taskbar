@@ -15,13 +15,13 @@
 
 package com.farmerbb.taskbar.service;
 
-import com.farmerbb.taskbar.ui.DashboardController;
+import com.farmerbb.taskbar.ui.OverlayDesktopController;
 import com.farmerbb.taskbar.ui.UIHostService;
 import com.farmerbb.taskbar.ui.UIController;
 
 public class DashboardService extends UIHostService {
     @Override
     public UIController newController() {
-        return new DashboardController(this);
+        return new OverlayDesktopController(this);
     }
 }

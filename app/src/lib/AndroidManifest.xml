@@ -139,20 +139,6 @@
             android:process=":libtaskbar"
             android:theme="@style/Taskbar.Dialog.Blacklist.Dark"/>
         <activity
-            android:name=".activity.DashboardActivity"
-            android:process=":libtaskbar"
-            android:documentLaunchMode="always"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:theme="@style/Taskbar.Incognito"/>
-        <activity
-            android:name=".activity.dark.DashboardActivityDark"
-            android:process=":libtaskbar"
-            android:documentLaunchMode="always"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:theme="@style/Taskbar.Incognito.Dark"/>
-        <activity
             android:name=".activity.TouchAbsorberActivity"
             android:process=":libtaskbar"
             android:documentLaunchMode="always"

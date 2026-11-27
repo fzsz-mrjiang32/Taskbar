@@ -276,7 +276,6 @@
     <string name="tb_click_to_add_widget">Нажмите, чтобы добавить виджет</string>
     <string name="tb_remove_widget">Удаление</string>
     <string name="tb_are_you_sure">Вы уверены?</string>
-    <string name="tb_dashboard_tutorial">Нажмите на экран для добавления виджета</string>
 
     <string name="tb_pref_title_accent_color">Акцент</string>
     <string name="tb_reset_colors">Сбросить цвета</string>

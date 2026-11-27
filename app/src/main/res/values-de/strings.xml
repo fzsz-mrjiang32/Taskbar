@@ -276,7 +276,6 @@
     <string name="tb_click_to_add_widget">Klicken, um ein Widget hinzuzufügen</string>
     <string name="tb_remove_widget">Widget entfernen</string>
     <string name="tb_are_you_sure">Sind Sie sicher?</string>
-    <string name="tb_dashboard_tutorial">Klicken Sie auf eine beliebige Stelle auf dem Bildschirm, um ein Widget zum Dashboard hinzuzufügen</string>
 
     <string name="tb_pref_title_accent_color">Akzentfarbe</string>
     <string name="tb_reset_colors">Farben zurücksetzen</string>

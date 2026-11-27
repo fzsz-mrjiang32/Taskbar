@@ -1,6 +1,6 @@
 package com.farmerbb.taskbar.service
 
-import com.farmerbb.taskbar.ui.DashboardController
+import com.farmerbb.taskbar.ui.OverlayDesktopController
 import com.farmerbb.taskbar.ui.StartMenuController
 import com.farmerbb.taskbar.ui.TaskbarController
 import org.junit.Assert
@@ -14,7 +14,7 @@ class UIHostServiceNewControllerTest {
     @Test
     fun testDashboardService() {
         val dashboardService = Robolectric.setupService(DashboardService::class.java)
-        Assert.assertTrue(dashboardService.newController() is DashboardController)
+        Assert.assertTrue(dashboardService.newController() is OverlayDesktopController)
     }
 
     @Test

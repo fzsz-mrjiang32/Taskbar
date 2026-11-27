@@ -20,19 +20,18 @@
     android:orientation="vertical" >
 
     <LinearLayout android:layout_width="@dimen/tb_icon_size"
-                  android:layout_height="24dp"
+                  android:layout_height="@dimen/tb_base_size_collapse_button"
                   android:layout_gravity="center_horizontal"
+                  android:gravity="center"
                   android:clickable="true"
                   android:id="@+id/hide_taskbar_button_layout_alt" >
 
         <Button
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginLeft="21dp"
-            android:textSize="20dp"
-            android:background="@null"
-            android:rotation="90"
-            android:id="@+id/hide_taskbar_button_alt" />
+                style="@style/Taskbar.CollapseButton"
+                android:layout_width="@dimen/tb_base_size_collapse_button"
+                android:layout_height="@dimen/tb_base_size_collapse_button"
+                android:rotation="90"
+                android:id="@+id/hide_taskbar_button_alt" />
 
     </LinearLayout>
 
@@ -203,19 +202,18 @@
 
     <LinearLayout
         android:layout_width="@dimen/tb_icon_size"
-        android:layout_height="24dp"
+        android:layout_height="@dimen/tb_base_size_collapse_button"
         android:layout_gravity="center_horizontal"
+        android:gravity="center"
         android:clickable="true"
         android:id="@+id/hide_taskbar_button_layout" >
 
         <Button
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginLeft="21dp"
-            android:textSize="20dp"
-            android:background="@null"
-            android:rotation="90"
-            android:id="@+id/hide_taskbar_button" />
+                style="@style/Taskbar.CollapseButton"
+                android:layout_width="@dimen/tb_base_size_collapse_button"
+                android:layout_height="@dimen/tb_base_size_collapse_button"
+                android:rotation="90"
+                android:id="@+id/hide_taskbar_button" />
 
     </LinearLayout>
 

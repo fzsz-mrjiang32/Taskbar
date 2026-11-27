@@ -269,11 +269,20 @@
     <string name="tb_notification_settings">系统通知设置</string>
 
     <string name="tb_pref_header_appearance">外观</string>
-    <string name="tb_dashboard">启用小部件支持</string>
-    <string name="tb_dashboard_description">添加小部件按钮，以便打开桌面小部件面板</string>
-    <string name="tb_dashboard_grid_size">小部件面板网格大小</string>
-    <string name="tb_dashboard_reset">重置小部件面板</string>
-    <string name="tb_dashboard_reset_description">移除所有小部件并重置面板布局</string>
+    <string name="tb_dashboard">启用叠加桌面</string>
+    <string name="tb_dashboard_description">在任务栏显示桌面按钮，点按可打开带搜索与停靠栏的全屏应用网格</string>
+    <string name="tb_dashboard_grid_size">桌面图标网格</string>
+    <string name="tb_dashboard_reset">重置叠加桌面</string>
+    <string name="tb_dashboard_reset_description">清空停靠栏并恢复默认图标网格</string>
+
+    <string name="tb_desktop_close">关闭桌面</string>
+    <string name="tb_desktop_search_hint">搜索应用</string>
+    <string name="tb_desktop_no_apps">未找到应用</string>
+    <string name="tb_desktop_add_dock">添加到停靠栏</string>
+    <string name="tb_desktop_remove_dock">从停靠栏移除</string>
+    <string name="tb_desktop_dock_full">停靠栏已满</string>
+    <string name="tb_desktop_app_info">应用信息</string>
+    <string name="tb_desktop_tutorial">左右滑动切换页面，长按图标可固定到停靠栏</string>
     <string name="tb_start_menu_size">开始菜单尺寸</string>
     <string name="tb_taskbar_size">任务栏尺寸</string>
     <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>
@@ -307,7 +316,6 @@
     <string name="tb_click_to_add_widget">点击添加小部件</string>
     <string name="tb_remove_widget">移除小部件</string>
     <string name="tb_are_you_sure">您确定吗?</string>
-    <string name="tb_dashboard_tutorial">点击屏幕任意处添加小部件到面板</string>
 
     <string name="tb_pref_title_accent_color">强调色</string>
     <string name="tb_reset_colors">恢复默认颜色</string>

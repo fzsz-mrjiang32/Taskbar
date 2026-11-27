@@ -28,6 +28,7 @@ public class ViewParams {
     public int gravity;
     public int flags;
     public int bottomMargin;
+    public int leftMargin = -1;
 
     public ViewParams(int width, int height, int gravity, int flags, int bottomMargin) {
         this.width = width;
@@ -52,6 +53,9 @@ public class ViewParams {
         if(bottomMargin > -1)
             wmParams.y = bottomMargin;
 
+        if(leftMargin > -1)
+            wmParams.x = leftMargin;
+
         U.allowReflection();
         try {
             Class<?> layoutParamsClass = Class.forName("android.view.WindowManager$LayoutParams");
@@ -70,14 +74,20 @@ public class ViewParams {
     }
 
     public ViewParams updateWidth(int width) {
-        return new ViewParams(width, height, gravity, flags, bottomMargin);
+        ViewParams newParams = new ViewParams(width, height, gravity, flags, bottomMargin);
+        newParams.leftMargin = leftMargin;
+        return newParams;
     }
 
     public ViewParams updateHeight(int height) {
-        return new ViewParams(width, height, gravity, flags, bottomMargin);
+        ViewParams newParams = new ViewParams(width, height, gravity, flags, bottomMargin);
+        newParams.leftMargin = leftMargin;
+        return newParams;
     }
 
     public ViewParams updateBottomMargin(int bottomMargin) {
-        return new ViewParams(width, height, gravity, flags, bottomMargin);
+        ViewParams newParams = new ViewParams(width, height, gravity, flags, bottomMargin);
+        newParams.leftMargin = leftMargin;
+        return newParams;
     }
 }

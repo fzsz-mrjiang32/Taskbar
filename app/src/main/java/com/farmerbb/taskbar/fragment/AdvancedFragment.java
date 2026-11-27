@@ -17,7 +17,6 @@ package com.farmerbb.taskbar.fragment;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.appwidget.AppWidgetHost;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -233,7 +232,7 @@ public class AdvancedFragment extends SettingsFragment {
                                 int width = Integer.parseInt(widthString);
                                 int height = Integer.parseInt(heightString);
 
-                                if(width > 0 && width <= 4 && height > 0 && height <= 4) {
+                                if(width >= 3 && width <= 8 && height >= 2 && height <= 6) {
                                     SharedPreferences.Editor editor = pref.edit();
                                     editor.putInt(PREF_DASHBOARD_WIDTH, width);
                                     editor.putInt(PREF_DASHBOARD_HEIGHT, height);
@@ -279,16 +278,9 @@ public class AdvancedFragment extends SettingsFragment {
                         .setMessage(R.string.tb_are_you_sure)
                         .setNegativeButton(R.string.tb_action_cancel, null)
                         .setPositiveButton(R.string.tb_action_ok, (resetDialog, which) -> {
-                            AppWidgetHost host = new AppWidgetHost(getActivity(), 123);
-                            SharedPreferences.Editor editor = pref.edit();
-                            for(String key : pref.getAll().keySet()) {
-                                if(!key.startsWith(PREF_DASHBOARD_WIDGET_PREFIX)) continue;
-                                Object value = pref.getAll().get(key);
-                                if(value instanceof Integer)
-                                    host.deleteAppWidgetId((Integer) value);
-                                editor.remove(key);
-                            }
-                            editor.remove(PREF_DASHBOARD_WIDTH)
+                            pref.edit()
+                                    .remove(PREF_DESKTOP_DOCK_APPS)
+                                    .remove(PREF_DASHBOARD_WIDTH)
                                     .remove(PREF_DASHBOARD_HEIGHT)
                                     .remove(PREF_DASHBOARD_WIDTH + isModified)
                                     .remove(PREF_DASHBOARD_HEIGHT + isModified)

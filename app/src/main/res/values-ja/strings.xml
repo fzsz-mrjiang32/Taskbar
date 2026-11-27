@@ -276,7 +276,6 @@
     <string name="tb_click_to_add_widget">クリックしてウィジェットを追加</string>
     <string name="tb_remove_widget">ウィジェットを削除</string>
     <string name="tb_are_you_sure">よろしいですか?</string>
-    <string name="tb_dashboard_tutorial">画面のどこかをクリックすると、ダッシュボードにウィジェットを追加します</string>
 
     <string name="tb_pref_title_accent_color">アクセント色</string>
     <string name="tb_reset_colors">色をデフォルトにリセット</string>

@@ -62,7 +62,7 @@ import com.farmerbb.taskbar.service.DashboardService;
 import com.farmerbb.taskbar.service.NotificationService;
 import com.farmerbb.taskbar.service.StartMenuService;
 import com.farmerbb.taskbar.service.TaskbarService;
-import com.farmerbb.taskbar.ui.DashboardController;
+import com.farmerbb.taskbar.ui.OverlayDesktopController;
 import com.farmerbb.taskbar.ui.UIHost;
 import com.farmerbb.taskbar.ui.ViewParams;
 import com.farmerbb.taskbar.ui.StartMenuController;
@@ -90,7 +90,7 @@ import static com.farmerbb.taskbar.util.Constants.*;
 public class HomeActivityDelegate extends AppCompatActivity implements UIHost {
     private TaskbarController taskbarController;
     private StartMenuController startMenuController;
-    private DashboardController dashboardController;
+    private OverlayDesktopController dashboardController;
 
     private FrameLayout layout;
     private GridLayout desktopIcons;
@@ -536,7 +536,7 @@ public class HomeActivityDelegate extends AppCompatActivity implements UIHost {
 
             taskbarController = new TaskbarController(this);
             startMenuController = new StartMenuController(this);
-            dashboardController = new DashboardController(this);
+            dashboardController = new OverlayDesktopController(this);
 
             taskbarController.onCreateHost(this);
             startMenuController.onCreateHost(this);

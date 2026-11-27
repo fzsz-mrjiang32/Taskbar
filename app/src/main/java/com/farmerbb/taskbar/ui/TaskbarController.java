@@ -262,10 +262,20 @@ public class TaskbarController extends UIController {
         // Initialize views
         SharedPreferences pref = U.getSharedPreferences(context);
         float density = context.getResources().getDisplayMetrics().density;
-        final int taskbarWidth = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
-        final int taskbarHeight = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density);
-        params.width = taskbarWidth;
-        params.height = taskbarHeight;
+        final int iconSize = context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size);
+        // "Taskbar size" is expressed as length x thickness, independent of orientation
+        final int taskbarLength = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
+        final int taskbarThickness = Math.max(
+                iconSize,
+                Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
+        );
+        if(positionIsVertical) {
+            params.width = taskbarThickness;
+            params.height = taskbarLength;
+        } else {
+            params.width = taskbarLength;
+            params.height = taskbarThickness;
+        }
         boolean altButtonConfig = pref.getBoolean(PREF_ALT_BUTTON_CONFIG, false);
 
         layout = (LinearLayout) LayoutInflater.from(U.wrapContext(context)).inflate(layoutId, null);
@@ -274,8 +284,8 @@ public class TaskbarController extends UIController {
 
         int backgroundTint = U.getBackgroundTint(context);
         int accentColor = U.getAccentColor(context);
-        layout.setMinimumWidth(taskbarWidth);
-        layout.setMinimumHeight(taskbarHeight);
+        layout.setMinimumWidth(params.width);
+        layout.setMinimumHeight(params.height);
         layout.setGravity(Gravity.CENTER);
 
         if(altButtonConfig) {
@@ -385,14 +395,14 @@ public class TaskbarController extends UIController {
         matchParent = false;
         updateParamsRunnable = () -> {
             ViewParams newParams;
-            if(TaskbarPosition.isVertical(context)) {
+            if(positionIsVertical) {
                 newParams = matchParent
                         ? params.updateHeight(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateHeight(taskbarHeight);
+                        : params.updateHeight(taskbarLength);
             } else {
                 newParams = matchParent
                         ? params.updateWidth(WindowManager.LayoutParams.MATCH_PARENT)
-                        : params.updateWidth(taskbarWidth);
+                        : params.updateWidth(taskbarLength);
             }
 
             try {

@@ -237,18 +237,6 @@
             android:name=".activity.dark.ClearDataActivityDark"
             android:theme="@style/Taskbar.Dialog.Blacklist.Dark"/>
         <activity
-            android:name=".activity.DashboardActivity"
-            android:documentLaunchMode="always"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:theme="@style/Taskbar.Incognito"/>
-        <activity
-            android:name=".activity.dark.DashboardActivityDark"
-            android:documentLaunchMode="always"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:theme="@style/Taskbar.Incognito.Dark"/>
-        <activity
             android:name=".activity.NavigationBarButtonsActivity"
             android:theme="@style/Taskbar.Dialog.Preference"/>
         <activity
