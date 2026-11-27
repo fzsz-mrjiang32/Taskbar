@@ -216,6 +216,15 @@ public class DesktopWidgetActivity extends Activity {
         done.putExtra(EXTRA_CELL_ID, page);
         done.putExtra(EXTRA_ROW, row);
         done.putExtra(EXTRA_COLUMN, column);
+
+        // 把 provider 声明的已知尺寸带回给桌面，用于推算合理的初始跨度
+        done.putExtra(EXTRA_MIN_WIDTH_DP, info.minWidth);
+        done.putExtra(EXTRA_MIN_HEIGHT_DP, info.minHeight);
+        if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            done.putExtra(EXTRA_TARGET_CELL_WIDTH, info.targetCellWidth);
+            done.putExtra(EXTRA_TARGET_CELL_HEIGHT, info.targetCellHeight);
+        }
+
         U.sendBroadcast(this, done);
 
         pendingWidgetId = -1;

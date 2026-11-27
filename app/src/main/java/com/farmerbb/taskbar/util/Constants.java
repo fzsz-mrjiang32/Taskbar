@@ -283,6 +283,10 @@ public class Constants {
     public static final String EXTRA_FLOATING = "floating";
     public static final String EXTRA_PROVIDER = "provider";
     public static final String EXTRA_LABEL = "label";
+    public static final String EXTRA_MIN_WIDTH_DP = "min_width_dp";
+    public static final String EXTRA_MIN_HEIGHT_DP = "min_height_dp";
+    public static final String EXTRA_TARGET_CELL_WIDTH = "target_cell_width";
+    public static final String EXTRA_TARGET_CELL_HEIGHT = "target_cell_height";
     public static final String EXTRA_REMOVE_ALL = "remove_all";
     public static final String EXTRA_COMPONENT_NAME = "component_name";
     public static final String EXTRA_CONTEXT_MENU_FIX = "context_menu_fix";

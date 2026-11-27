@@ -162,7 +162,18 @@ public class OverlayDesktopController extends UIController {
             int row = intent.getIntExtra(EXTRA_ROW, 0);
             int column = intent.getIntExtra(EXTRA_COLUMN, 0);
 
-            WidgetSizeOption size = new WidgetSizeOption(2, 2).clamp(columns, rows);
+            int availableWidth = pager.getWidth() > 0 ? pager.getWidth() : params.width;
+            int availableHeight = pager.getHeight() > 0 ? pager.getHeight() : params.height;
+            float density = context.getResources().getDisplayMetrics().density;
+            int cellWidthDp = WidgetSizeOption.pxToDp(availableWidth / Math.max(1, columns), density);
+            int cellHeightDp = WidgetSizeOption.pxToDp(availableHeight / Math.max(1, rows), density);
+
+            WidgetSizeOption size = WidgetSizeOption.fromProviderInfo(
+                    intent.getIntExtra(EXTRA_MIN_WIDTH_DP, 0),
+                    intent.getIntExtra(EXTRA_MIN_HEIGHT_DP, 0),
+                    intent.getIntExtra(EXTRA_TARGET_CELL_WIDTH, 0),
+                    intent.getIntExtra(EXTRA_TARGET_CELL_HEIGHT, 0),
+                    cellWidthDp, cellHeightDp, columns, rows);
             DesktopItem item = DesktopItem.widget(appWidgetId, provider, label,
                     page, row, column, size.spanX, size.spanY, false);
 
@@ -609,11 +620,23 @@ public class OverlayDesktopController extends UIController {
         return placeholder;
     }
 
+    /**
+     * 按网格跨度计算 widget 尺寸并通知 provider。
+     * 关键：AppWidgetHostView.updateAppWidgetSize 的四个参数单位是 dp，不是 px。
+     * 之前把 pager 的像素宽度直接传进去，在 xhdpi/xxhdpi 平板上 provider 会按
+     * 2~3 倍尺寸渲染，看起来"占满屏幕"。这里先把格子像素换算成 dp。
+     */
     private void updateWidgetSize(AppWidgetHostView hostView, DesktopItem item) {
-        int width = Math.max(1, pager.getWidth() / columns * item.spanX);
-        int height = Math.max(1, pager.getHeight() / rows * item.spanY);
+        int pagerWidth = pager.getWidth() > 0 ? pager.getWidth() : params.width;
+        int pagerHeight = pager.getHeight() > 0 ? pager.getHeight() : params.height;
+        float density = context.getResources().getDisplayMetrics().density;
+
+        int widthDp = WidgetSizeOption.pxToDp(
+                Math.max(1, pagerWidth / Math.max(1, columns) * item.spanX), density);
+        int heightDp = WidgetSizeOption.pxToDp(
+                Math.max(1, pagerHeight / Math.max(1, rows) * item.spanY), density);
         try {
-            hostView.updateAppWidgetSize(null, width, height, width, height);
+            hostView.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp);
         } catch (RuntimeException ignored) {}
     }
 
@@ -656,8 +679,10 @@ public class OverlayDesktopController extends UIController {
             floatingParams.put(item.appWidgetId, wmParams);
 
             attachDragListener(hostView, item, wmParams, windowManager, displayWidth, displayHeight);
+            final AppWidgetHostView finalHostView = hostView;
             try {
-                windowManager.addView(hostView, wmParams);
+                windowManager.addView(finalHostView, wmParams);
+                finalHostView.post(() -> updateWidgetSize(finalHostView, item));
             } catch (Exception ignored) {
                 floatingParams.remove(item.appWidgetId);
             }
@@ -966,32 +991,61 @@ public class OverlayDesktopController extends UIController {
         menuCard = layer;
     }
 
+    /**
+     * 调整小部件尺寸。这里不能用 AlertDialog：本控制器运行在 DashboardService 里，
+     * context 是 Service，没有窗口 token，直接 show() 会抛 BadTokenException 崩溃。
+     * 改为在叠加桌面自己的 root 上绘制一个自绘菜单，token 由 overlay 窗口提供。
+     */
     private void showWidgetSizeDialog(final DesktopItem item) {
+        dismissMenu();
+
         String[] spanValues = context.getResources().getStringArray(R.array.tb_widget_size_spans);
         CharSequence[] labels = context.getResources().getTextArray(R.array.tb_widget_sizes);
 
-        final int[] chosen = {0};
+        final FrameLayout layer = new FrameLayout(context);
+        layer.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        layer.setOnClickListener(v -> dismissMenu());
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(context.getResources().getColor(R.color.tb_start_menu_background_dark));
+        background.setCornerRadius(18 * context.getResources().getDisplayMetrics().density);
+        card.setBackground(background);
+        int padding = Math.round(8 * context.getResources().getDisplayMetrics().density);
+        card.setPadding(padding, padding, padding, padding);
+
+        TextView title = new TextView(context);
+        title.setText(R.string.tb_widget_size);
+        title.setTextColor(context.getResources().getColor(R.color.tb_desktop_text_secondary));
+        title.setTextSize(13);
+        title.setPadding(padding, padding / 2, padding, padding / 2);
+        card.addView(title);
+
         for(int i = 0; i < spanValues.length; i++) {
-            WidgetSizeOption option = WidgetSizeOption.parse(spanValues[i]);
-            if(option.spanX == item.spanX && option.spanY == item.spanY) {
-                chosen[0] = i;
-                break;
-            }
+            final WidgetSizeOption option = WidgetSizeOption
+                    .parse(spanValues[i]).clamp(columns, rows);
+            boolean selected = option.spanX == item.spanX && option.spanY == item.spanY;
+            CharSequence label = selected
+                    ? "\u2713 " + labels[i].toString() : labels[i].toString();
+            card.addView(createMenuItem(label, v -> {
+                item.spanX = option.spanX;
+                item.spanY = option.spanY;
+                persistDesktop();
+                dismissMenu();
+                rebuildPages();
+            }));
         }
 
-        new android.app.AlertDialog.Builder(U.wrapContext(context))
-                .setTitle(R.string.tb_widget_size)
-                .setSingleChoiceItems(labels, chosen[0], (dialog, which) -> {
-                    WidgetSizeOption option = WidgetSizeOption
-                            .parse(spanValues[which]).clamp(columns, rows);
-                    item.spanX = option.spanX;
-                    item.spanY = option.spanY;
-                    persistDesktop();
-                    rebuildPages();
-                    dialog.dismiss();
-                })
-                .setNegativeButton(R.string.tb_action_cancel, null)
-                .show();
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
+                Math.round(220 * context.getResources().getDisplayMetrics().density),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        cardParams.gravity = Gravity.CENTER;
+        layer.addView(card, cardParams);
+        root.addView(layer);
+        menuCard = layer;
     }
 
     private void toggleWidgetFloating(DesktopItem item) {
@@ -1025,8 +1079,12 @@ public class OverlayDesktopController extends UIController {
     }
 
     private View createMenuItem(int titleRes, View.OnClickListener listener) {
+        return createMenuItem(context.getText(titleRes), listener);
+    }
+
+    private View createMenuItem(CharSequence title, View.OnClickListener listener) {
         TextView item = new TextView(context);
-        item.setText(titleRes);
+        item.setText(title);
         item.setTextColor(context.getResources().getColor(R.color.tb_desktop_text));
         item.setTextSize(15);
         int horizontal = Math.round(16 * context.getResources().getDisplayMetrics().density);
