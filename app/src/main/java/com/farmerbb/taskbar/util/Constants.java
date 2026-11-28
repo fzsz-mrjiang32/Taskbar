@@ -122,6 +122,7 @@ public class Constants {
     public static final String PREF_DESKTOP_DOCK_APPS = "desktop_dock_apps";
     public static final String PREF_DESKTOP_BACKGROUND = "desktop_background";
     public static final String PREF_DESKTOP_CLOCK = "desktop_clock";
+    public static final String PREF_DESKTOP_WIDGET_BAR_TIMEOUT = "desktop_widget_bar_timeout";
     public static final String PREF_DESKTOP_DRAWER_MODE = "desktop_drawer_mode";
     public static final String PREF_DESKTOP_ITEMS = "desktop_items";
     public static final String PREF_DESKTOP_WIDGET_HOST_ID = "desktop_widget_host_id";

@@ -314,6 +314,22 @@
     <string name="tb_widget_unpin">仅在桌面显示</string>
     <string name="tb_widget_collapse">贴边收起</string>
     <string name="tb_widget_expand">展开小部件</string>
+    <string name="tb_widget_drag_handle">拖动</string>
+    <string name="tb_widget_stop_floating_short">停止悬浮</string>
+    <string name="tb_widget_bar_timeout">悬浮组件控制栏</string>
+    <string name="tb_widget_bar_timeout_summary">长按悬浮组件时出现，超时自动隐藏</string>
+    <string-array name="tb_widget_bar_timeout_list">
+        <item>2 秒</item>
+        <item>3 秒</item>
+        <item>5 秒</item>
+        <item>常显</item>
+    </string-array>
+    <string-array name="tb_widget_bar_timeout_values">
+        <item>2</item>
+        <item>3</item>
+        <item>5</item>
+        <item>0</item>
+    </string-array>
     <string name="tb_desktop_clock">显示桌面时钟</string>
     <string-array name="tb_widget_sizes">
         <item>1 × 1</item>

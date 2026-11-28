@@ -114,13 +114,27 @@ class DesktopLayoutTest {
         floating.pinned = true
         floating.collapsed = true
         floating.resizable = false
+        floating.floatWidthDp = 420
+        floating.floatHeightDp = 180
 
         val restored = DesktopLayout.deserializeAll(DesktopLayout.serializeAll(listOf(floating)))[0]
         assertEquals(true, restored.pinned)
         assertEquals(true, restored.collapsed)
         assertEquals(false, restored.resizable)
+        assertEquals(420, restored.floatWidthDp)
+        assertEquals(180, restored.floatHeightDp)
         assertEquals(1, restored.spanX)
         assertEquals(4, restored.spanY)
+    }
+
+    @Test
+    fun `legacy thirteen field records still deserialize without float size`() {
+        val legacy = "W;0;0;0;2;2;true;7;p/.W;Weather;true;false;true"
+        val restored = DesktopItem.deserialize(legacy)
+        assertNotNull(restored)
+        assertEquals(true, restored!!.pinned)
+        assertEquals(0, restored.floatWidthDp)
+        assertEquals(0, restored.floatHeightDp)
     }
 
     @Test

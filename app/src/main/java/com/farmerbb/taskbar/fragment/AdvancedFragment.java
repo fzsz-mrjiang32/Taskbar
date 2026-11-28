@@ -28,6 +28,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
@@ -76,6 +77,19 @@ public class AdvancedFragment extends SettingsFragment {
         findPreference(PREF_DASHBOARD_GRID_SIZE).setOnPreferenceClickListener(this);
         findPreference(PREF_DASHBOARD_RESET).setOnPreferenceClickListener(this);
         findPreference(PREF_KEYBOARD_SHORTCUT).setSummary(DependencyUtils.getKeyboardShortcutSummary(getActivity()));
+
+        // 悬浮组件控制栏停留时长：列表项直接显示「3 秒」这类可读文案，而不是裸值 "3"
+        ListPreference widgetBarTimeout =
+                (ListPreference) findPreference(PREF_DESKTOP_WIDGET_BAR_TIMEOUT);
+        if(widgetBarTimeout != null) {
+            widgetBarTimeout.setSummary(widgetBarTimeout.getEntry());
+            widgetBarTimeout.setOnPreferenceChangeListener((preference, newValue) -> {
+                ListPreference list = (ListPreference) preference;
+                int index = list.findIndexOfValue(String.valueOf(newValue));
+                list.setSummary(index >= 0 ? list.getEntries()[index] : list.getEntry());
+                return true;
+            });
+        }
 
         boolean isLibrary = U.isLibrary(getActivity());
         boolean isAndroidx86 = getActivity().getPackageName().equals(BuildConfig.ANDROIDX86_APPLICATION_ID);

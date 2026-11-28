@@ -19,6 +19,7 @@
     <bool name="tb_def_dashboard">false</bool>
     <bool name="tb_def_desktop_drawer_mode">true</bool>
     <bool name="tb_def_desktop_clock">true</bool>
+    <integer name="tb_def_desktop_widget_bar_timeout">3</integer>
     <integer name="tb_def_dashboard_width">6</integer>
     <integer name="tb_def_dashboard_height">4</integer>
 </resources>

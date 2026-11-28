@@ -41,6 +41,10 @@ public final class DesktopItem {
     public boolean collapsed;
     /** provider 是否允许调节大小，1x1 或 resizeMode=NONE 时为 false。 */
     public boolean resizable;
+    /** 悬浮窗自定义宽度（dp），0 表示沿用 provider 声明尺寸。 */
+    public int floatWidthDp;
+    /** 悬浮窗自定义高度（dp），0 表示沿用 provider 声明尺寸。 */
+    public int floatHeightDp;
     public int appWidgetId;
     public String label;
 
@@ -59,6 +63,8 @@ public final class DesktopItem {
         this.pinned = false;
         this.collapsed = false;
         this.resizable = true;
+        this.floatWidthDp = 0;
+        this.floatHeightDp = 0;
     }
 
     public static DesktopItem app(String componentName, String label, int page, int row, int column) {
@@ -102,8 +108,8 @@ public final class DesktopItem {
 
     /**
      * 序列化为分号分隔记录：
-     * type;page;row;column;spanX;spanY;floating;appWidgetId;componentName;label;pinned;collapsed;resizable
-     * 后三字段为新增，反序列化时兼容旧的十字段记录。
+     * type;page;row;column;spanX;spanY;floating;appWidgetId;componentName;label;pinned;collapsed;resizable;floatWidthDp;floatHeightDp
+     * 后五字段为新增，反序列化时兼容旧的十字段与十三字段记录。
      */
     public String serialize() {
         return String.join(";",
@@ -119,7 +125,9 @@ public final class DesktopItem {
                 encode(label),
                 Boolean.toString(pinned),
                 Boolean.toString(collapsed),
-                Boolean.toString(resizable)
+                Boolean.toString(resizable),
+                Integer.toString(floatWidthDp),
+                Integer.toString(floatHeightDp)
         );
     }
 
@@ -127,7 +135,7 @@ public final class DesktopItem {
         if(record == null) return null;
 
         String[] parts = record.split(";", -1);
-        if(parts.length != 10 && parts.length != 13) return null;
+        if(parts.length != 10 && parts.length != 13 && parts.length != 15) return null;
 
         try {
             Type type = "W".equals(parts[0]) ? Type.WIDGET
@@ -144,10 +152,14 @@ public final class DesktopItem {
 
             DesktopItem item = new DesktopItem(type, decode(parts[8]), decode(parts[9]), widgetId,
                     page, row, column, spanX, spanY, floating);
-            if(parts.length == 13) {
+            if(parts.length >= 13) {
                 item.pinned = Boolean.parseBoolean(parts[10]);
                 item.collapsed = Boolean.parseBoolean(parts[11]);
                 item.resizable = Boolean.parseBoolean(parts[12]);
+            }
+            if(parts.length == 15) {
+                item.floatWidthDp = Math.max(0, Integer.parseInt(parts[13]));
+                item.floatHeightDp = Math.max(0, Integer.parseInt(parts[14]));
             }
             return item;
         } catch (NumberFormatException e) {
