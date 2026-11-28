@@ -225,6 +225,9 @@
     <string name="tb_shortcut_created">Freeform mode shortcut created</string>
 
     <string name="tb_start_taskbar">Start/stop Taskbar</string>
+    <!-- rc6: 设置主页开关的随状态文案 -->
+    <string name="tb_switch_label_on">Taskbar is on — tap to stop</string>
+    <string name="tb_switch_label_off">Taskbar is off — tap to start</string>
     <string name="tb_no_freeform_support">Freeform mode is not enabled on your device &#8211; open Taskbar and enable it first</string>
     <string name="tb_enable_recent_apps">%1$s can optionally show icons for your most recently used apps along the edge of your screen.  To do this, %1$s requires usage access permissions.\n\n</string>
     <string name="tb_enable_recent_apps_instructions_phone">Enable support for recent apps?</string>
@@ -312,6 +315,12 @@
         <item>@string/tb_orb_shape_rounded_rect</item>
         <item>@string/tb_orb_shape_square</item>
     </string-array>
+    <!-- rc6: 贴边把手形状显示项 -->
+    <string-array name="tb_handle_shape_list">
+        <item>@string/tb_handle_shape_pill</item>
+        <item>@string/tb_handle_shape_rounded_rect</item>
+        <item>@string/tb_handle_shape_square</item>
+    </string-array>
     <string-array name="tb_orb_corner_list">
         <item>@string/tb_orb_corner_auto</item>
         <item>@string/tb_orb_corner_top_right</item>
@@ -343,6 +352,25 @@
     <string name="tb_orb_shape_circle">Circle</string>
     <string name="tb_orb_shape_rounded_rect">Rounded rectangle</string>
     <string name="tb_orb_shape_square">Square</string>
+    <!-- rc6: 贴边把手形状 -->
+    <string name="tb_floating_handle_shape">Handle shape</string>
+    <string name="tb_handle_shape_pill">Pill</string>
+    <string name="tb_handle_shape_rounded_rect">Rounded rectangle</string>
+    <string name="tb_handle_shape_square">Square</string>
+    <!-- rc6: 按组件类别覆盖全局外观 -->
+    <string name="tb_widget_appearance_overrides">Widget appearance by category</string>
+    <string name="tb_widget_appearance_overrides_summary">Override global look per widget category</string>
+    <string name="tb_widget_override_inherit">Inherit global</string>
+    <string name="tb_widget_override_inherit_button">Inherit global</string>
+    <string-array name="tb_widget_category_list">
+        <item>Search boxes</item>
+        <item>Media players</item>
+        <item>Other widgets</item>
+    </string-array>
+    <string-array name="tb_widget_param_list">
+        <item>Exposed width (dp)</item>
+        <item>Control ball radius (dp)</item>
+    </string-array>
     <string name="tb_orb_corner_auto">Top right (auto-relocate)</string>
     <string name="tb_orb_corner_top_right">Top right</string>
     <string name="tb_orb_corner_top_left">Top left</string>

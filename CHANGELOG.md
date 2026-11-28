@@ -1,3 +1,30 @@
+## Changelog for Taskbar 6.2.4-rc6
+
+Fixes for the batch of issues found while testing rc4:
+
+Appearance / UI:
+- Floating-widget control-ball radius, corner, shape and edge-handle appearance now refresh live
+  via a dedicated broadcast instead of relying on a taskbar restart that often never rebuilt the
+  controller. Edge snap handle now has a configurable shape (pill / rounded rectangle / square).
+- Numeric appearance settings (control-ball radius, handle size, exposed width) now use a
+  draggable SeekBar instead of a raw number-entry dialog.
+- Restored the "Start button image" setting to a proper ListPreference — rc4 had downgraded it to
+  a plain Preference, which broke the chooser and could throw ClassCastException on generic ROMs.
+- The enable-taskbar switch now shows a left-aligned icon + status text and a right-aligned switch,
+  and only appears on the main settings screen (hidden on all sub-pages). The overlay-desktop
+  entry now uses its own, correctly sized icon instead of reusing the desktop-mode icon.
+- Added "Remove widget" to the floating control-ball menu.
+
+Overlay desktop:
+- Fixed resize crashes: widget grid spans are now clamped to the desktop grid before building
+  GridLayout specs, and the control-ball/resize hot zones no longer share stale touch coordinates.
+- Rebuilt desktop items now preserve resize/collapse/pin flags and custom float dimensions, so a
+  resized widget keeps its size across restarts instead of reverting to the provider default.
+- Floating widgets dragged outside the desktop window no longer snap back when the desktop is
+  opened or the widget picker closes; their real on-screen coordinates are preserved.
+- New "Widget appearance by category" table: search boxes, media players and other widgets can
+  each override the global exposed width and control-ball radius (per-widget-class tuning).
+
 ## Changelog for Taskbar 6.2.4-rc5
 
 Final pass on the five leftover desktop-widget items:

@@ -75,6 +75,13 @@
     <string name="tb_pref_theme_default">light</string>
     <string name="orb_shape_circle_default">circle</string>
     <string name="orb_corner_auto_default">auto</string>
+    <!-- rc6: 贴边把手形状取值（与 tb_handle_shape_list 顺序一一对应） -->
+    <string name="handle_shape_pill_default">pill</string>
+    <string-array name="tb_handle_shape_values">
+        <item>pill</item>
+        <item>rounded_rect</item>
+        <item>square</item>
+    </string-array>
     <string name="desktop_date_format_default">full</string>
     <string-array name="tb_desktop_date_format_values">
         <item>short</item>

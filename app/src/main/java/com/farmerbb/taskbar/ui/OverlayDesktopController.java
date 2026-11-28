@@ -71,6 +71,7 @@ import com.farmerbb.taskbar.util.DesktopBackground;
 import com.farmerbb.taskbar.util.DesktopGeometry;
 import com.farmerbb.taskbar.util.DesktopGrid;
 import com.farmerbb.taskbar.util.DesktopItem;
+import com.farmerbb.taskbar.util.WidgetAppearanceOverride;
 import com.farmerbb.taskbar.util.DesktopWindowGeometry;
 import com.farmerbb.taskbar.util.DesktopLayout;
 import com.farmerbb.taskbar.util.DisplayInfo;
@@ -208,6 +209,14 @@ public class OverlayDesktopController extends UIController {
         }
     };
     private boolean dateChangedRegistered;
+
+    /** rc6: 外观页改了控制球/把手偏好后立即重绘悬浮窗（无需重启 taskbar）。 */
+    private final BroadcastReceiver floatingAppearanceReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            refreshFloatingAppearance();
+        }
+    };
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -430,6 +439,7 @@ public class OverlayDesktopController extends UIController {
         U.registerReceiver(context, hideReceiver, ACTION_HIDE_DASHBOARD);
         U.registerReceiver(context, backgroundReceiver, ACTION_REFRESH_DESKTOP_BACKGROUND);
         U.registerReceiver(context, clockReceiver, ACTION_REFRESH_DESKTOP_CLOCK);
+        U.registerReceiver(context, floatingAppearanceReceiver, ACTION_REFRESH_FLOATING_APPEARANCE);
         registerDateChangedReceiver();
         U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
         U.registerReceiver(context, pickerClosedReceiver, ACTION_DESKTOP_PICKER_CLOSED);
@@ -953,6 +963,14 @@ public class OverlayDesktopController extends UIController {
                         item.page, Math.min(item.row, rows - size.spanY),
                         Math.min(item.column, columns - size.spanX),
                         size.spanX, size.spanY, false);
+                // rc6: 重建时保留全部扩展字段，否则反序列化后 resizable/collapsed/pinned
+                // 被构造函数重置，floatWidthDp/floatHeightDp 归零 → 悬浮尺寸回退到 provider
+                // 原始尺寸，表现为「重启后边框还是未缩放的」。
+                clamped.pinned = item.pinned;
+                clamped.collapsed = item.collapsed;
+                clamped.resizable = item.resizable;
+                clamped.floatWidthDp = item.floatWidthDp;
+                clamped.floatHeightDp = item.floatHeightDp;
             }
             desktop.add(clamped);
         }
@@ -1125,7 +1143,8 @@ public class OverlayDesktopController extends UIController {
         else
             emptyView.setText(R.string.tb_desktop_no_apps);
 
-        syncFloatingWidgets();
+        // rc6: 重建桌面时保留悬浮窗真实坐标，避免范围外组件被网格反算拉回
+        syncFloatingWidgets(true);
     }
     private GridLayout createPageGrid(DesktopGrid grid) {
         GridLayout pageView = new GridLayout(context);
@@ -1297,10 +1316,59 @@ public class OverlayDesktopController extends UIController {
      * ------------------------------------------------------------------ */
 
     /**
+     * rc6: 外观变更后重绘全部悬浮窗：重读控制球/把手偏好，逐窗套用样式，
+     * 并按新尺寸重算收起态胶囊窗口宽度。只改外观，不改窗口的屏幕坐标。
+     */
+    private void refreshFloatingAppearance() {
+        if(floatingViews.isEmpty()) return;
+
+        floatingHandleColor = U.getIntPref(context, PREF_FLOATING_HANDLE_COLOR,
+                context.getResources().getInteger(R.integer.tb_def_floating_handle_color));
+        floatingHandleSizeDp = U.getIntPrefWithDefault(context, PREF_FLOATING_HANDLE_SIZE);
+        floatingHandleExposeDp = U.getIntPrefWithDefault(context, PREF_FLOATING_HANDLE_EXPOSE);
+
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(windowManager == null) return;
+
+        float density = context.getResources().getDisplayMetrics().density;
+        int insetTotal = dp(FLOATING_CONTENT_INSET_DP) * 2;
+
+        for(DesktopItem item : desktop.getItems()) {
+            FloatingWidgetView shell = floatingViews.get(item.appWidgetId);
+            WindowManager.LayoutParams wmParams = floatingParams.get(item.appWidgetId);
+            if(shell == null || wmParams == null) continue;
+
+            shell.setHandleStyle(floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
+            shell.setOrbRadiusOverrideDp(orbRadiusOverrideDp(item));
+            shell.applyOrbStyle();
+
+            // 收起态胶囊宽度依赖 expose 偏好，需要同步重算；展开态尺寸不变
+            if(item.collapsed) {
+                int expandedWidth = item.floatWidthDp > 0
+                        ? dp(item.floatWidthDp)
+                        : Math.max(1, wmParams.width);
+                int handleWidth = handleWidthPx(expandedWidth, item);
+                wmParams.width = handleWidth;
+                safeUpdateLayout(windowManager, shell, wmParams);
+            }
+        }
+    }
+
+    /**
      * 悬浮小部件的生命周期与桌面页面完全解耦：打开/关闭桌面、切换抽屉、翻页
      * 都不会销毁它们的窗口。只有「停止悬浮」「移除组件」「服务销毁」会真正移除。
      */
     private void syncFloatingWidgets() {
+        syncFloatingWidgets(false);
+    }
+
+    /**
+     * rc6: preservePosition=true 时，已挂载的悬浮窗只同步外观/尺寸，保留用户拖动到的
+     * 真实屏幕坐标。打开叠加桌面/翻页会走 rebuildPages→sync，此前用网格坐标反算并
+     * clamp，把拖到桌面窗口范围外的 widget 强行拉回（"范围外组件自动跑回去"）。
+     */
+    private void syncFloatingWidgets(boolean preservePosition) {
         WindowManager windowManager =
                 (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if(windowManager == null) return;
@@ -1326,14 +1394,15 @@ public class OverlayDesktopController extends UIController {
 
         for(DesktopItem item : desktop.getItems()) {
             if(!item.isWidget() || !item.isFloating()) continue;
-            attachOrRefreshFloatingWidget(item, windowManager, areaWidth, areaHeight);
+            attachOrRefreshFloatingWidget(item, windowManager, areaWidth, areaHeight, preservePosition);
         }
     }
 
     private void attachOrRefreshFloatingWidget(final DesktopItem item,
                                                final WindowManager windowManager,
                                                final int areaWidth,
-                                               final int areaHeight) {
+                                               final int areaHeight,
+                                               final boolean preservePosition) {
         AppWidgetProviderInfo info = widgetManager.getAppWidgetInfo(item.appWidgetId);
         AppWidgetHostView hostView = widgetViews.get(item.appWidgetId);
 
@@ -1352,7 +1421,18 @@ public class OverlayDesktopController extends UIController {
             // 已经挂在系统上：只同步几何，避免每次重建都闪一下
             existingShell.setHandleStyle(
                     floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
-            applyFloatingGeometry(item, existingShell, existingParams, areaWidth, areaHeight, info);
+            existingShell.setOrbRadiusOverrideDp(orbRadiusOverrideDp(item));
+            if(preservePosition) {
+                // rc6: 保留用户真实屏幕坐标，只按当前 collapsed 状态同步尺寸。
+                // 折叠/展开仍走 applyFloatingGeometry 由调用方传 preservePosition=false。
+                int savedX = existingParams.x;
+                int savedY = existingParams.y;
+                applyFloatingGeometry(item, existingShell, existingParams, areaWidth, areaHeight, info);
+                existingParams.x = savedX;
+                existingParams.y = savedY;
+            } else {
+                applyFloatingGeometry(item, existingShell, existingParams, areaWidth, areaHeight, info);
+            }
             existingShell.applyOrbStyle();
             safeUpdateLayout(windowManager, existingShell, existingParams);
             // 收起态窗口只有胶囊宽，不能拿它去通知 provider，否则远程视图会按窄条重排；
@@ -1371,6 +1451,7 @@ public class OverlayDesktopController extends UIController {
         shell.setResizeEnabled(item.resizable);
         shell.setHandleStyle(
                 floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
+        shell.setOrbRadiusOverrideDp(orbRadiusOverrideDp(item));
         shell.setActions(buildFloatingActions(item, shell));
         shell.setWidget(finalHostView);
 
@@ -1448,7 +1529,7 @@ public class OverlayDesktopController extends UIController {
         int windowHeight = expandedHeight + insetTotal;
 
         if(item.collapsed) {
-            int handleWidth = handleWidthPx(expandedWidth);
+            int handleWidth = handleWidthPx(expandedWidth, item);
             int handleHeight = handleHeightPx(expandedHeight);
             wmParams.width = handleWidth;
             wmParams.height = handleHeight;
@@ -1575,6 +1656,12 @@ public class OverlayDesktopController extends UIController {
             try {
                 context.startActivity(intent);
             } catch (ActivityNotFoundException ignored) {}
+        }));
+
+        // rc6: 控制球菜单补上「删除组件」——桌面态早已有该项，悬浮态此前缺失
+        card.addView(createMenuItem(R.string.tb_remove_widget, v -> {
+            dismissMenu();
+            removeWidget(item);
         }));
 
         WindowManager windowManager =
@@ -1724,7 +1811,7 @@ public class OverlayDesktopController extends UIController {
 
         if(edge == FloatingWidgetSnap.Edge.LEFT || edge == FloatingWidgetSnap.Edge.RIGHT) {
             item.collapsed = true;
-            int handleWidth = handleWidthPx(expandedWidth);
+            int handleWidth = handleWidthPx(expandedWidth, item);
             int handleHeight = handleHeightPx(expandedHeight);
             wmParams.width = handleWidth;
             wmParams.height = handleHeight;
@@ -1750,8 +1837,11 @@ public class OverlayDesktopController extends UIController {
         int desktopHeight = Math.max(1, params.height);
         int cellWidth = Math.max(1, desktopWidth / Math.max(1, columns));
         int cellHeight = Math.max(1, desktopHeight / Math.max(1, rows));
-        item.spanX = FloatingWidgetMetrics.spanForSize(expandedWidth, cellWidth);
-        item.spanY = FloatingWidgetMetrics.spanForSize(expandedHeight, cellHeight);
+        // rc6: 同样收敛 span，避免贴边吸附后 spanX 越界导致重建桌面时崩溃
+        item.spanX = Math.max(1, Math.min(columns,
+                FloatingWidgetMetrics.spanForSize(expandedWidth, cellWidth)));
+        item.spanY = Math.max(1, Math.min(rows,
+                FloatingWidgetMetrics.spanForSize(expandedHeight, cellHeight)));
         item.column = DesktopLayout.clampColumn(wmParams.x - params.leftMargin, desktopWidth,
                 Math.max(1, columns - item.spanX + 1));
         item.row = DesktopLayout.clampRow(wmParams.y - params.bottomMargin, desktopHeight,
@@ -1849,8 +1939,13 @@ public class OverlayDesktopController extends UIController {
         int contentWidth = Math.max(1, lp.width - insetTotal);
         int contentHeight = Math.max(1, lp.height - insetTotal);
 
-        item.spanX = FloatingWidgetMetrics.spanForSize(contentWidth, cellWidth);
-        item.spanY = FloatingWidgetMetrics.spanForSize(contentHeight, cellHeight);
+        // rc6: span 必须收敛到桌面网格范围内。悬浮窗在屏幕像素坐标下 resize，
+        // 内容宽度可能远超桌面窗口单格宽度；若 spanX > columns，rebuildPages 里
+        // addWidgetCell 的 GridLayout.spec(column, spanX) 会越界抛异常（resize 崩溃根因）。
+        item.spanX = Math.max(1, Math.min(columns,
+                FloatingWidgetMetrics.spanForSize(contentWidth, cellWidth)));
+        item.spanY = Math.max(1, Math.min(rows,
+                FloatingWidgetMetrics.spanForSize(contentHeight, cellHeight)));
         item.column = DesktopLayout.clampColumn(lp.x - params.leftMargin, desktopWidth,
                 Math.max(1, columns - item.spanX + 1));
         item.row = DesktopLayout.clampRow(lp.y - params.bottomMargin, desktopHeight,
@@ -1928,7 +2023,30 @@ public class OverlayDesktopController extends UIController {
 
     /** 收起态胶囊宽度：露出幅度取偏好值，但不宽于 widget 本身。 */
     private int handleWidthPx(int expandedWidth) {
-        int handle = dp(Math.max(1, floatingHandleExposeDp));
+        return handleWidthPx(expandedWidth, null);
+    }
+
+    /** rc6: 按组件类别取控制球半径覆盖值；-1 表示未覆盖（沿用全局）。 */
+    private int orbRadiusOverrideDp(DesktopItem item) {
+        if(item == null) return -1;
+        int global = U.getIntPrefWithDefault(context, PREF_FLOATING_ORB_RADIUS);
+        return U.getEffectiveWidgetIntPref(context,
+                WidgetAppearanceOverride.PARAM_RADIUS,
+                item.componentName, item.label, global);
+    }
+
+    /**
+     * rc6: 按组件类别取露出幅度——配置表里有覆盖就用覆盖值，否则用全局。
+     * 例如搜索框露出幅度调大、播放器调小。
+     */
+    private int handleWidthPx(int expandedWidth, DesktopItem item) {
+        int exposeDp = floatingHandleExposeDp;
+        if(item != null) {
+            exposeDp = U.getEffectiveWidgetIntPref(context,
+                    WidgetAppearanceOverride.PARAM_EXPOSE,
+                    item.componentName, item.label, floatingHandleExposeDp);
+        }
+        int handle = dp(Math.max(1, exposeDp));
         return Math.max(1, Math.min(Math.max(1, expandedWidth), handle));
     }
 
@@ -2397,8 +2515,8 @@ public class OverlayDesktopController extends UIController {
     private void restoreDesktopAfterPicker() {
         // rc5: 先无条件重建悬浮窗。picker 打开期间桌面若被外部隐藏（shown=false），
         // 原先的早退会让已被摘掉的悬浮 widget 永久丢失；悬浮窗是独立窗口，与桌面
-        // 是否显示无关，必须始终恢复。
-        syncFloatingWidgets();
+        // 是否显示无关，必须始终恢复。rc6: 保留真实坐标，避免恢复时组件跑回桌面范围内。
+        syncFloatingWidgets(true);
 
         if(root == null || !shown || attached || host == null) return;
         try {
@@ -2560,6 +2678,7 @@ public class OverlayDesktopController extends UIController {
         U.unregisterReceiver(context, hideReceiver);
         U.unregisterReceiver(context, backgroundReceiver);
         U.unregisterReceiver(context, clockReceiver);
+        U.unregisterReceiver(context, floatingAppearanceReceiver);
         if(dateChangedRegistered) {
             try { context.unregisterReceiver(dateChangedReceiver); }
             catch (IllegalArgumentException ignored) {}

@@ -82,6 +82,9 @@ public class AboutFragment extends SettingsFragment {
         findPreference(PREF_PREF_SCREEN_ADVANCED).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_ABOUT).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_OVERLAY_DESKTOP).setOnPreferenceClickListener(this);
+        // rc6: 叠加桌面入口换成专用图标并统一缩放，与桌面模式图标大小协调
+        findPreference(PREF_PREF_SCREEN_OVERLAY_DESKTOP)
+                .setIcon(resizeSettingsIcon(R.drawable.tb_overlay_desktop));
 
         // 版权声明已移到「关于任务栏」独立页，主页不再显示
         Preference about = findPreference(PREF_ABOUT);
@@ -162,7 +165,12 @@ public class AboutFragment extends SettingsFragment {
     }
 
     private Drawable getDesktopModeDrawable() {
-        Drawable loadedIcon = ContextCompat.getDrawable(getActivity(), R.drawable.tb_desktop_mode);
+        return resizeSettingsIcon(R.drawable.tb_desktop_mode);
+    }
+
+    /** rc6: 统一入口图标尺寸，保证各入口图标大小一致。 */
+    private Drawable resizeSettingsIcon(int drawableRes) {
+        Drawable loadedIcon = ContextCompat.getDrawable(getActivity(), drawableRes);
         if(loadedIcon == null) return null;
 
         return U.resizeDrawable(getActivity(), loadedIcon, R.dimen.tb_settings_icon_size);

@@ -27,8 +27,15 @@
             android:positiveButtonText="@null"
             android:title="@string/tb_pref_title_theme"/>
 
-        <Preference
+        <!-- rc6: 恢复为 ListPreference（rc4 误降级为普通 Preference，导致 @string 数组缺失、
+             点击无弹选项、isAndroidGeneric 分支 ClassCastException） -->
+        <ListPreference
+            android:defaultValue="default"
+            android:entries="@array/tb_pref_start_button_image_list"
+            android:entryValues="@array/tb_pref_start_button_image_list_values"
             android:key="start_button_image"
+            android:negativeButtonText="@null"
+            android:positiveButtonText="@null"
             android:title="@string/tb_pref_title_start_button_image" />
 
         <CheckBoxPreference
@@ -118,6 +125,16 @@
             android:title="@string/tb_floating_orb_color" />
 
         <!-- 贴边把手 -->
+        <!-- rc6: 把手形状（胶囊 / 圆角矩形 / 方形） -->
+        <ListPreference
+            android:defaultValue="@string/handle_shape_pill_default"
+            android:entries="@array/tb_handle_shape_list"
+            android:entryValues="@array/tb_handle_shape_values"
+            android:key="floating_handle_shape"
+            android:negativeButtonText="@null"
+            android:positiveButtonText="@null"
+            android:title="@string/tb_floating_handle_shape" />
+
         <Preference
             android:key="floating_handle_color_pref"
             android:title="@string/tb_floating_handle_color" />
@@ -129,6 +146,12 @@
         <Preference
             android:key="floating_handle_expose_pref"
             android:title="@string/tb_floating_handle_expose" />
+
+        <!-- rc6: 按组件类别覆盖全局外观（搜索框/播放器/其他） -->
+        <Preference
+            android:key="widget_appearance_overrides"
+            android:title="@string/tb_widget_appearance_overrides"
+            android:summary="@string/tb_widget_appearance_overrides_summary" />
     </PreferenceCategory>
 
     <Preference

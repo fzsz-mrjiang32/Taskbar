@@ -182,6 +182,15 @@ public abstract class SettingsFragment extends PreferenceFragment implements Pre
                     case PREF_HIDE_ICON_LABELS:
                         U.sendBroadcast(getActivity(), ACTION_REFRESH_DESKTOP_ICONS);
                         break;
+                    case PREF_FLOATING_ORB_SHAPE:
+                    case PREF_FLOATING_ORB_CORNER:
+                    case PREF_FLOATING_HANDLE_SHAPE:
+                        // rc6: 偏好尚未写盘，post 到下一帧再广播，controller 才能读到新值。
+                        // 不用 restartTaskbar——悬浮窗由服务托管时重启未必重建 controller。
+                        shouldRestart = false;
+                        U.newHandler().post(() ->
+                                U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE));
+                        break;
                     case PREF_DASHBOARD:
                     case PREF_SYS_TRAY:
                         SharedPreferences pref2 = U.getSharedPreferences(getActivity());

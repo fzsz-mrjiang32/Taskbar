@@ -149,6 +149,8 @@ public final class FloatingWidgetView extends FrameLayout {
     /** 收起态把手颜色/大小，来自偏好，由控制器下发。 */
     private int handleColor = 0xE6FFFFFF;
     private int handleSizeDp = 14;
+    /** rc6: 控制球半径的按类别覆盖值（dp）；-1 表示沿用全局偏好。 */
+    private int orbRadiusOverrideDp = -1;
 
     private float downRawX;
     private float downRawY;
@@ -379,7 +381,16 @@ public final class FloatingWidgetView extends FrameLayout {
         if(collapsed) {
             GradientDrawable pill = new GradientDrawable();
             pill.setColor(handleColor);
-            pill.setCornerRadius(dp(Math.max(2, handleSizeDp / 2)));
+            // rc6: 把手形状可配（pill 胶囊 / rounded_rect 圆角矩形 / square 方形）
+            SharedPreferences pref = U.getSharedPreferences(getContext());
+            String handleShape = pref.getString(PREF_FLOATING_HANDLE_SHAPE, HANDLE_SHAPE_PILL);
+            if(HANDLE_SHAPE_SQUARE.equals(handleShape)) {
+                pill.setCornerRadius(0);
+            } else if(ORB_SHAPE_ROUNDED_RECT.equals(handleShape)) {
+                pill.setCornerRadius(dp(6));
+            } else {
+                pill.setCornerRadius(dp(Math.max(2, handleSizeDp / 2)));
+            }
             pill.setStroke(1, 0x33FFFFFF);
             setBackground(pill);
             setClickable(true);
@@ -410,13 +421,20 @@ public final class FloatingWidgetView extends FrameLayout {
         if(collapsed) setCollapsed(true, edgeOnLeft);
     }
 
+    /** rc6: 设置控制球半径的按类别覆盖值；-1 表示沿用全局偏好。 */
+    public void setOrbRadiusOverrideDp(int radiusDp) {
+        orbRadiusOverrideDp = radiusDp;
+    }
+
     /** 按偏好重设控制球的颜色、形状、直径与所在角。 */
     public void applyOrbStyle() {
         Context ctx = getContext();
         SharedPreferences pref = U.getSharedPreferences(ctx);
 
-        int radiusDp = U.getIntPref(ctx, PREF_FLOATING_ORB_RADIUS,
-                ctx.getResources().getInteger(R.integer.tb_def_floating_orb_radius));
+        int radiusDp = orbRadiusOverrideDp >= 0
+                ? orbRadiusOverrideDp
+                : U.getIntPref(ctx, PREF_FLOATING_ORB_RADIUS,
+                        ctx.getResources().getInteger(R.integer.tb_def_floating_orb_radius));
         orbRadiusPx = Math.max(4, dp(radiusDp));
         int diameter = orbRadiusPx * 2;
 
@@ -523,7 +541,13 @@ public final class FloatingWidgetView extends FrameLayout {
 
         if(action == MotionEvent.ACTION_DOWN) {
             // 控制球自带拖动/长按，与 widget 本体的长按手势状态机完全分离
-            if(isInside(orb, ev.getX(), ev.getY())) return super.dispatchTouchEvent(ev);
+            if(isInside(orb, ev.getX(), ev.getY())) {
+                // rc6: DOWN 落在控制球内也要初始化 downRaw 坐标。右上角热区与控制球
+                // 重叠，若跳过赋值，下一次 resize 会用上一次残留坐标算 dx/dy 导致错乱/崩溃。
+                downRawX = ev.getRawX();
+                downRawY = ev.getRawY();
+                return super.dispatchTouchEvent(ev);
+            }
             resetTouchState(ev);
         } else if(consumingTouch) {
             // 长按已经接管：widget 不再收到任何后续事件

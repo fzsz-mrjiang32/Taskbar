@@ -44,7 +44,7 @@
 
     <Preference
         android:key="pref_screen_overlay_desktop"
-        android:icon="@drawable/tb_desktop_mode"
+        android:icon="@drawable/tb_overlay_desktop"
         android:title="@string/tb_pref_header_overlay_desktop"
         android:summary="@string/tb_pref_screen_overlay_desktop_summary" />
 

@@ -26,6 +26,9 @@ public class Constants {
     public static final String ACTION_DESKTOP_PICKER_CLOSED = "org.mrjiang32.farmerbb.taskbar.DESKTOP_PICKER_CLOSED";
     /** rc5: 设置页改了时钟/日期偏好后，正在显示的桌面立即刷新。 */
     public static final String ACTION_REFRESH_DESKTOP_CLOCK = "org.mrjiang32.farmerbb.taskbar.REFRESH_DESKTOP_CLOCK";
+    /** rc6: 外观页改了控制球/把手偏好后，立即重绘所有悬浮窗（无需重启 taskbar）。 */
+    public static final String ACTION_REFRESH_FLOATING_APPEARANCE =
+            "org.mrjiang32.farmerbb.taskbar.REFRESH_FLOATING_APPEARANCE";
     public static final String ACTION_ADD_WIDGET_REQUESTED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_REQUESTED";
     public static final String ACTION_ADD_TO_DESKTOP = "org.mrjiang32.farmerbb.taskbar.ADD_TO_DESKTOP";
     public static final String ACTION_CONTEXT_MENU_APPEARING = "org.mrjiang32.farmerbb.taskbar.CONTEXT_MENU_APPEARING";
@@ -266,6 +269,12 @@ public class Constants {
     public static final String PREF_FLOATING_HANDLE_SIZE = "floating_handle_size";
     /** 贴边露出幅度（dp，收起后露出屏幕内的长度）。 */
     public static final String PREF_FLOATING_HANDLE_EXPOSE = "floating_handle_expose";
+    /** rc6: 贴边把手形状（pill / rounded_rect / square），与 ORB_SHAPE_* 取值一致。 */
+    public static final String PREF_FLOATING_HANDLE_SHAPE = "floating_handle_shape";
+    /** rc6: 按组件类别覆盖全局外观参数的配置表（WidgetAppearanceOverride 序列化串）。 */
+    public static final String PREF_WIDGET_APPEARANCE_OVERRIDES = "widget_appearance_overrides";
+    public static final String HANDLE_SHAPE_PILL = "pill";
+    public static final String HANDLE_SHAPE_SQUARE = "square";
     public static final String PREF_TASKBAR_SIZE = "taskbar_size";
     public static final String PREF_TASKBAR_CUSTOM_WIDTH = "taskbar_custom_width";
     public static final String PREF_TASKBAR_CUSTOM_HEIGHT = "taskbar_custom_height";

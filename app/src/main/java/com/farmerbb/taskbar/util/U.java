@@ -2174,6 +2174,37 @@ public class U {
         return readIntCompat(getSharedPreferences(getDisplayContext(context)), key, def);
     }
 
+    /** rc6: 读取「按组件类别覆盖全局外观」的配置表。 */
+    public static WidgetAppearanceOverride getWidgetAppearanceOverrides(Context context) {
+        SharedPreferences pref = getSharedPreferences(getDisplayContext(context));
+        String stored = pref.getString(PREF_WIDGET_APPEARANCE_OVERRIDES, "");
+        return WidgetAppearanceOverride.deserialize(stored);
+    }
+
+    /** rc6: 保存外观覆盖表。 */
+    public static void saveWidgetAppearanceOverrides(Context context,
+                                                     WidgetAppearanceOverride overrides) {
+        getSharedPreferences(getDisplayContext(context)).edit()
+                .putString(PREF_WIDGET_APPEARANCE_OVERRIDES,
+                        overrides == null ? "" : overrides.serialize())
+                .apply();
+    }
+
+    /**
+     * rc6: 取某 widget 某外观参数的有效值——类别覆盖优先，未覆盖则回退全局。
+     *
+     * @param param 取 WidgetAppearanceOverride.PARAM_* 之一
+     * @param globalValue 全局偏好值
+     */
+    public static int getEffectiveWidgetIntPref(Context context, String param,
+                                                String componentName, String label,
+                                                int globalValue) {
+        WidgetAppearanceOverride overrides = getWidgetAppearanceOverrides(context);
+        String category = WidgetAppearanceOverride.categorize(componentName, label);
+        Integer value = overrides.get(category, param);
+        return value == null ? globalValue : value;
+    }
+
     /**
      * 以 int 读取偏好，容忍历史上被 ListPreference 写成 String 的值。
      *

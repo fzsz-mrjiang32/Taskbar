@@ -70,6 +70,10 @@ public class MainActivity extends AppCompatActivity {
 
     private SwitchCompat theSwitch;
     private ImageView helpButton;
+    // rc6: 设置主页的开关说明文字/图标容器
+    private TextView switchLabel;
+    private ImageView taskbarSwitchIcon;
+    private View taskbarSwitchContainer;
 
     private final BroadcastReceiver switchReceiver = new BroadcastReceiver() {
         @Override
@@ -194,12 +198,17 @@ public class MainActivity extends AppCompatActivity {
 
         theSwitch = findViewById(R.id.the_switch);
         helpButton = findViewById(R.id.help_button);
+        switchLabel = findViewById(R.id.switch_label);
+        taskbarSwitchIcon = findViewById(R.id.taskbar_switch_icon);
+        taskbarSwitchContainer = findViewById(R.id.taskbar_switch_container);
 
         if(theSwitch != null) {
             final SharedPreferences pref = U.getSharedPreferences(this);
             theSwitch.setChecked(pref.getBoolean(PREF_TASKBAR_ACTIVE, false));
+            updateSwitchLabel(theSwitch.isChecked());
 
             theSwitch.setOnCheckedChangeListener((compoundButton, b) -> {
+                updateSwitchLabel(b);
                 if(b) {
                     if(U.canDrawOverlays(this)) {
                         boolean firstRun = pref.getBoolean(PREF_FIRST_RUN, true);
@@ -210,6 +219,7 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         U.showPermissionDialog(this);
                         compoundButton.setChecked(false);
+                        updateSwitchLabel(false);
                     }
                 } else
                     stopTaskbarService();
@@ -397,7 +407,17 @@ public class MainActivity extends AppCompatActivity {
         if(theSwitch != null) {
             SharedPreferences pref = U.getSharedPreferences(this);
             theSwitch.setChecked(pref.getBoolean(PREF_TASKBAR_ACTIVE, false));
+            updateSwitchLabel(theSwitch.isChecked());
         }
+    }
+
+    /** rc6: 开关文案随状态切换：开启后显示「关闭任务栏」，关闭后显示「启动任务栏」。 */
+    private void updateSwitchLabel(boolean active) {
+        if(switchLabel != null)
+            switchLabel.setText(active ? R.string.tb_switch_label_on : R.string.tb_switch_label_off);
+        if(taskbarSwitchIcon != null)
+            taskbarSwitchIcon.setImageResource(active
+                    ? R.drawable.tb_switch_on : R.drawable.tb_switch_off);
     }
 
     @Override
@@ -437,6 +457,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void updateHelpButton(SettingsFragment fragment) {
+        // rc6: 开关只在设置主页可见，进入任何子页面都隐藏
+        if(taskbarSwitchContainer != null)
+            taskbarSwitchContainer.setVisibility(fragment instanceof AboutFragment
+                    ? View.VISIBLE : View.GONE);
+
         if(helpButton == null) return;
 
         if(fragment instanceof FreeformModeFragment) {

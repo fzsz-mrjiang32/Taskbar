@@ -15,9 +15,32 @@
 -->
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_gravity="end">
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:minHeight="?android:attr/actionBarSize"
+    android:paddingStart="16dp"
+    android:paddingEnd="12dp">
+
+    <!-- rc6: 图标 + 文字靠左 -->
+    <ImageView
+        android:id="@+id/taskbar_switch_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="center_vertical"
+        android:src="@drawable/tb_allapps"
+        android:contentDescription="@string/tb_start_taskbar" />
+
+    <TextView
+        android:id="@+id/switch_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:layout_gravity="center_vertical"
+        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:text="@string/tb_switch_label_off" />
 
     <ImageView
         android:id="@+id/help_button"
@@ -31,13 +54,13 @@
         android:src="@drawable/tb_action_help"
         android:visibility="invisible"/>
 
+    <!-- rc6: 开关靠右对齐 -->
     <androidx.appcompat.widget.SwitchCompat
         android:id="@+id/the_switch"
         style="@style/Taskbar.Switch"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical"
-        android:contentDescription="@string/tb_start_taskbar"
-        android:paddingEnd="12dp"/>
+        android:layout_gravity="center_vertical|end"
+        android:contentDescription="@string/tb_start_taskbar" />
 
 </LinearLayout>

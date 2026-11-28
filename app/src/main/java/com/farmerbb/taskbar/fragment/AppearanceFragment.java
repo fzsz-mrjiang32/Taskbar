@@ -90,11 +90,13 @@ public class AppearanceFragment extends SettingsFragment {
         // rc4: 悬浮 widget 控制球 / 贴边把手外观
         bindPreferenceSummaryToValue(findPreference(PREF_FLOATING_ORB_SHAPE));
         bindPreferenceSummaryToValue(findPreference(PREF_FLOATING_ORB_CORNER));
+        bindPreferenceSummaryToValue(findPreference(PREF_FLOATING_HANDLE_SHAPE));
         findPreference(PREF_FLOATING_ORB_COLOR + "_pref").setOnPreferenceClickListener(this);
         findPreference(PREF_FLOATING_HANDLE_COLOR + "_pref").setOnPreferenceClickListener(this);
         findPreference(PREF_FLOATING_ORB_RADIUS + "_pref").setOnPreferenceClickListener(this);
         findPreference(PREF_FLOATING_HANDLE_SIZE + "_pref").setOnPreferenceClickListener(this);
         findPreference(PREF_FLOATING_HANDLE_EXPOSE + "_pref").setOnPreferenceClickListener(this);
+        findPreference(PREF_WIDGET_APPEARANCE_OVERRIDES).setOnPreferenceClickListener(this);
         refreshFloatingAppearanceSummaries();
     }
 
@@ -206,15 +208,15 @@ public class AppearanceFragment extends SettingsFragment {
                 showColorPicker(ColorPickerType.HANDLE_COLOR);
                 break;
             case PREF_FLOATING_ORB_RADIUS + "_pref":
-                showNumberPicker(PREF_FLOATING_ORB_RADIUS, R.string.tb_floating_orb_radius,
+                showSeekBarPicker(PREF_FLOATING_ORB_RADIUS, R.string.tb_floating_orb_radius,
                         R.integer.tb_def_floating_orb_radius, 4, 72);
                 break;
             case PREF_FLOATING_HANDLE_SIZE + "_pref":
-                showNumberPicker(PREF_FLOATING_HANDLE_SIZE, R.string.tb_floating_handle_size,
+                showSeekBarPicker(PREF_FLOATING_HANDLE_SIZE, R.string.tb_floating_handle_size,
                         R.integer.tb_def_floating_handle_size, 2, 48);
                 break;
             case PREF_FLOATING_HANDLE_EXPOSE + "_pref":
-                showNumberPicker(PREF_FLOATING_HANDLE_EXPOSE, R.string.tb_floating_handle_expose,
+                showSeekBarPicker(PREF_FLOATING_HANDLE_EXPOSE, R.string.tb_floating_handle_expose,
                         R.integer.tb_def_floating_handle_expose, 2, 96);
                 break;
             case PREF_START_MENU_SIZE:
@@ -222,6 +224,9 @@ public class AppearanceFragment extends SettingsFragment {
                 break;
             case PREF_TASKBAR_SIZE:
                 showSizePicker(PREF_TASKBAR_SIZE);
+                break;
+            case PREF_WIDGET_APPEARANCE_OVERRIDES:
+                navigateTo(new WidgetAppearanceFragment());
                 break;
         }
         return super.onPreferenceClick(p);
@@ -348,38 +353,49 @@ public class AppearanceFragment extends SettingsFragment {
         }
     }
 
-    /** rc4: 通用 dp 数值配置对话框（控制球半径 / 把手大小 / 露出幅度）。 */
-    private void showNumberPicker(String key, int titleRes, int defRes, final int min, final int max) {
+    /**
+     * rc6: 通用 dp 数值配置对话框——改为 SeekBar 拖动调节（原为 EditText 数字输入）。
+     * 拖动过程中只更新预览文案，松手/点确定才写盘并广播刷新，避免每帧重排卡顿。
+     */
+    @SuppressLint("SetTextI18n")
+    private void showSeekBarPicker(String key, int titleRes, int defRes,
+                                   final int min, final int max) {
         SharedPreferences pref = U.getSharedPreferences(getActivity());
-        int def = getResources().getInteger(defRes);
+        final int def = getResources().getInteger(defRes);
         int current = pref.getInt(key, def);
+        final int[] chosen = { Math.max(min, Math.min(max, current)) };
 
-        final EditText input = new EditText(getActivity());
-        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setText(Integer.toString(current));
-        input.setSelection(input.getText().length());
+        View layout = View.inflate(getActivity(), R.layout.tb_seekbar_pref, null);
+        SeekBar seekBar = layout.findViewById(R.id.seekbar);
+        TextView valueText = layout.findViewById(R.id.seekbar_value);
+        TextView blurb = layout.findViewById(R.id.blurb);
+        seekBar.setMax(max - min);
+        seekBar.setProgress(chosen[0] - min);
+        valueText.setText(chosen[0] + " dp");
+        blurb.setText(getString(titleRes) + " (" + min + "–" + max + " dp)");
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                chosen[0] = min + progress;
+                valueText.setText(chosen[0] + " dp");
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
 
         new AlertDialog.Builder(getActivity())
                 .setTitle(titleRes)
-                .setView(input)
+                .setView(layout)
                 .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
-                    int value;
-                    try {
-                        value = Integer.parseInt(input.getText().toString().trim());
-                    } catch (NumberFormatException e) {
-                        value = def;
-                    }
-                    if(value < min) value = min;
-                    if(value > max) value = max;
-                    pref.edit().putInt(key, value).apply();
+                    pref.edit().putInt(key, chosen[0]).apply();
                     refreshFloatingAppearanceSummaries();
-                    U.restartTaskbar(getActivity());
+                    U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
                 })
                 .setNegativeButton(R.string.tb_action_cancel, null)
                 .setNeutralButton(R.string.tb_use_default, (dialog, which) -> {
                     pref.edit().remove(key).apply();
                     refreshFloatingAppearanceSummaries();
-                    U.restartTaskbar(getActivity());
+                    U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
                 })
                 .show();
     }
@@ -541,7 +557,11 @@ public class AppearanceFragment extends SettingsFragment {
                     Preference colorPref = findPreference(preferenceId + "_pref");
                     if(colorPref != null) colorPref.setSummary("#" + String.format("%08x", Color.argb(alpha, red, green, blue)).toUpperCase());
 
-                    U.restartTaskbar(getActivity());
+                    // rc6: 控制球/把手颜色改后立即重绘悬浮窗，不必重启 taskbar
+                    if(type == ColorPickerType.ORB_COLOR || type == ColorPickerType.HANDLE_COLOR)
+                        U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
+                    else
+                        U.restartTaskbar(getActivity());
                 })
                 .setNegativeButton(R.string.tb_action_cancel, null);
 
