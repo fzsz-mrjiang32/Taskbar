@@ -153,6 +153,6 @@ public class WidgetAppearanceFragment extends SettingsFragment {
     private void commit() {
         U.saveWidgetAppearanceOverrides(getActivity(), overrides);
         refreshSummaries();
-        U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
+        U.applyFloatingAppearanceChange(getActivity());
     }
 }

@@ -1320,8 +1320,8 @@ public class OverlayDesktopController extends UIController {
      * 并按新尺寸重算收起态胶囊窗口宽度。只改外观，不改窗口的屏幕坐标。
      */
     private void refreshFloatingAppearance() {
-        if(floatingViews.isEmpty()) return;
-
+        // rc7: 移除 floatingViews.isEmpty() 早退——即使当前没有悬浮窗，也要重读偏好
+        // 到缓存字段，确保随后创建的悬浮窗用上新值（此前早退会让外观改动丢失）。
         floatingHandleColor = U.getIntPref(context, PREF_FLOATING_HANDLE_COLOR,
                 context.getResources().getInteger(R.integer.tb_def_floating_handle_color));
         floatingHandleSizeDp = U.getIntPrefWithDefault(context, PREF_FLOATING_HANDLE_SIZE);
@@ -2026,13 +2026,16 @@ public class OverlayDesktopController extends UIController {
         return handleWidthPx(expandedWidth, null);
     }
 
-    /** rc6: 按组件类别取控制球半径覆盖值；-1 表示未覆盖（沿用全局）。 */
+    /**
+     * rc7: 仅在类别配置表确有覆盖时返回覆盖值；未覆盖返回 -1，让 applyOrbStyle 实时读全局。
+     * rc6 把 global 当默认值返回，等于把全局半径固化进 shell 缓存，用户改全局半径后不生效。
+     */
     private int orbRadiusOverrideDp(DesktopItem item) {
         if(item == null) return -1;
-        int global = U.getIntPrefWithDefault(context, PREF_FLOATING_ORB_RADIUS);
-        return U.getEffectiveWidgetIntPref(context,
+        Integer override = U.getWidgetOverrideIntPref(context,
                 WidgetAppearanceOverride.PARAM_RADIUS,
-                item.componentName, item.label, global);
+                item.componentName, item.label);
+        return override == null ? -1 : override;
     }
 
     /**

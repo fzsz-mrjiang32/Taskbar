@@ -160,7 +160,9 @@ public abstract class SettingsFragment extends PreferenceFragment implements Pre
                         break;
                     case PREF_START_BUTTON_IMAGE:
                         if(stringValue.equals(PREF_START_BUTTON_IMAGE_CUSTOM)) {
-                            U.showImageChooser(getActivity());
+                            // rc7: 用 Fragment 发起，结果才能回到 AppearanceFragment.onActivityResult
+                            // 真正执行 importImage；此前用 Activity 发起导致结果无人处理、图片不生效。
+                            U.showImageChooser(SettingsFragment.this);
                         }
                         break;
                     case PREF_DISPLAY_DENSITY:
@@ -185,11 +187,12 @@ public abstract class SettingsFragment extends PreferenceFragment implements Pre
                     case PREF_FLOATING_ORB_SHAPE:
                     case PREF_FLOATING_ORB_CORNER:
                     case PREF_FLOATING_HANDLE_SHAPE:
-                        // rc6: 偏好尚未写盘，post 到下一帧再广播，controller 才能读到新值。
-                        // 不用 restartTaskbar——悬浮窗由服务托管时重启未必重建 controller。
+                        // rc7: onPreferenceChange 在写盘前触发，post 到下一帧值已写盘再生效。
+                        // 双保险：广播实时刷新 + 重启兜底，覆盖 controller 未 init 的场景。
+                        // shouldRestart=false 避免这里重复触发尾部的 restartTaskbar。
                         shouldRestart = false;
                         U.newHandler().post(() ->
-                                U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE));
+                                U.applyFloatingAppearanceChange(getActivity()));
                         break;
                     case PREF_DASHBOARD:
                     case PREF_SYS_TRAY:

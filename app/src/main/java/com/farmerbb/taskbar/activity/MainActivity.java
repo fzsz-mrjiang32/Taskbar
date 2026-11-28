@@ -16,6 +16,7 @@
 package com.farmerbb.taskbar.activity;
 
 import android.annotation.TargetApi;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.Fragment;
 import android.app.FragmentTransaction;
@@ -185,6 +186,15 @@ public class MainActivity extends AppCompatActivity {
         } catch (IllegalStateException e) {
             setTheme(com.google.android.material.R.style.Theme_AppCompat_Light);
             setContentView(R.layout.tb_main);
+        }
+
+        // rc7: 显式设置最近任务标签为「任务栏」，避免部分 ROM 回退显示成「包名.MainActivity」。
+        // 用纯任务栏名而非带 (MrJiang32) 后缀的 tb_app_name。
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                setTaskDescription(new ActivityManager.TaskDescription(
+                        getString(R.string.tb_pref_category_taskbar)));
+            } catch (Exception ignored) {}
         }
 
         if(!U.isLibrary(this)) {
@@ -411,13 +421,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** rc6: 开关文案随状态切换：开启后显示「关闭任务栏」，关闭后显示「启动任务栏」。 */
+    /** rc7: 开关文案随状态切换：开启后显示「关闭任务栏」，关闭后显示「启动任务栏」；图标固定。 */
     private void updateSwitchLabel(boolean active) {
         if(switchLabel != null)
             switchLabel.setText(active ? R.string.tb_switch_label_on : R.string.tb_switch_label_off);
-        if(taskbarSwitchIcon != null)
-            taskbarSwitchIcon.setImageResource(active
-                    ? R.drawable.tb_switch_on : R.drawable.tb_switch_off);
+        // rc7: 图标固定为 tb_allapps（布局里已设），不随状态切换——避免开关图标与文案语义冲突
     }
 
     @Override

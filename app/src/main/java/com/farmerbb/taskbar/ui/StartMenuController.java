@@ -100,6 +100,8 @@ public class StartMenuController extends UIController {
     /** rc3: 供 IME 焦点变化时 clamp 高度用，避免改回资源值后越界。 */
     private int menuAvailHeight;
     private float menuDensity = 1f;
+    /** rc7: 用户自定义开始菜单高度（px）；0 表示未设，焦点回调回退资源默认高度。 */
+    private int menuCustomHeight;
 
     private boolean hasSubmittedQuery = false;
     private boolean hasHardwareKeyboard = false;
@@ -194,7 +196,12 @@ public class StartMenuController extends UIController {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 -1,
-                shouldShowSearchBox ? 0 : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+                // rc7: 搜索框需要焦点输入，但不能吞掉窗口边界外的触摸——
+                // 缺 FLAG_NOT_TOUCH_MODAL 会让透明区域覆盖并阻断整个屏幕的交互。
+                (WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | (shouldShowSearchBox ? 0
+                           : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                             | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)),
                 getBottomMargin(context)
         );
 
@@ -229,6 +236,9 @@ public class StartMenuController extends UIController {
         menuWidth = clamped[0];
         menuHeight = clamped[1];
 
+        // rc7: 记录自定义高度，供搜索框焦点回调复用——否则回调会把高度重置为资源值，
+        // 导致外观页的「开始菜单大小」设置改了也不生效。
+        menuCustomHeight = customSize ? menuHeight : 0;
         if(customSize) {
             ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
             startMenuParams.width = menuWidth;
@@ -385,12 +395,9 @@ public class StartMenuController extends UIController {
             if(pref.getBoolean(PREF_TRANSPARENT_START_MENU, false))
                 childLayout.setBackgroundColor(0);
 
-            if(isGrid) {
-                // rc3: 与菜单主体同宽（已 clamp），不再乘列数倍率导致搜索栏越界。
-                ViewGroup.LayoutParams gridSearchParams = childLayout.getLayoutParams();
-                gridSearchParams.width = menuWidth;
-                childLayout.setLayoutParams(gridSearchParams);
-            }
+            // rc7: 删除 rc3 的 isGrid 宽度覆盖——它把搜索栏设成 menuWidth（默认 180dp），
+            // 但 GridView 实际宽度来自 tb_start_menu_width 资源（240/280/320dp），两者不一致
+            // 导致搜索框错位。非 custom 场景让搜索栏保持 XML 宽度，与菜单主体自然同宽。
         } else
             searchViewLayout.setVisibility(View.GONE);
 
@@ -805,10 +812,16 @@ public class StartMenuController extends UIController {
                 searchView.setOnQueryTextFocusChangeListener((view, b) -> {
                     if(!hasHardwareKeyboard) {
                         ViewGroup.LayoutParams params1 = startMenu.getLayoutParams();
-                        int desiredHeight = context.getResources().getDimensionPixelSize(
-                                b && isImeFixDisabled()
-                                        ? R.dimen.tb_start_menu_height_half
-                                        : R.dimen.tb_start_menu_height);
+                        int desiredHeight;
+                        if(menuCustomHeight > 0) {
+                            // rc7: 用户显式设置了开始菜单高度，焦点变化不得覆盖
+                            desiredHeight = menuCustomHeight;
+                        } else {
+                            desiredHeight = context.getResources().getDimensionPixelSize(
+                                    b && isImeFixDisabled()
+                                            ? R.dimen.tb_start_menu_height_half
+                                            : R.dimen.tb_start_menu_height);
+                        }
                         // rc3: IME 变化时也不允许高度超过屏幕可用区。
                         params1.height = Math.min(desiredHeight, menuAvailHeight > 0 ? menuAvailHeight : desiredHeight);
                         startMenu.setLayoutParams(params1);

@@ -1,3 +1,24 @@
+## Changelog for Taskbar 6.2.4-rc7
+
+Fixes after rc6 testing — focused on settings that still did not take effect:
+
+- Custom start-button image: the file picker was launched from the Activity, so the result never
+  reached the Fragment that imports the image. The picker is now launched from the Fragment and the
+  import actually runs.
+- Control ball / floating appearance changes now apply through a two-path guarantee: an immediate
+  broadcast to the running overlay controller plus a taskbar restart fallback (rc6 used only the
+  broadcast, which was lost whenever the controller had not been initialized). Also removed an
+  early return that dropped appearance changes when no floating view was attached, and fixed the
+  radius override caching that froze the global value and ignored later global changes.
+- Start menu no longer blocks touches across the whole screen when the search box is shown: the
+  window now carries FLAG_NOT_TOUCH_MODAL so the transparent area passes clicks through.
+- Start menu search box alignment fixed: removed the rc3 grid width override that forced the search
+  field to 180dp while the grid itself used 240/280/320dp from resources.
+- Start menu custom size now sticks: the search-field focus callback no longer resets a
+  user-configured height back to the resource default.
+- Enable-taskbar switch text shortened to "Start/Stop Taskbar" with a single fixed icon.
+- Recent-tasks label is now explicitly "Taskbar" via TaskDescription, instead of an activity class name.
+
 ## Changelog for Taskbar 6.2.4-rc6
 
 Fixes for the batch of issues found while testing rc4:

@@ -225,9 +225,9 @@
     <string name="tb_shortcut_created">Freeform mode shortcut created</string>
 
     <string name="tb_start_taskbar">Start/stop Taskbar</string>
-    <!-- rc6: 设置主页开关的随状态文案 -->
-    <string name="tb_switch_label_on">Taskbar is on — tap to stop</string>
-    <string name="tb_switch_label_off">Taskbar is off — tap to start</string>
+    <!-- rc7: 设置主页开关的随状态文案（精简） -->
+    <string name="tb_switch_label_on">Stop Taskbar</string>
+    <string name="tb_switch_label_off">Start Taskbar</string>
     <string name="tb_no_freeform_support">Freeform mode is not enabled on your device &#8211; open Taskbar and enable it first</string>
     <string name="tb_enable_recent_apps">%1$s can optionally show icons for your most recently used apps along the edge of your screen.  To do this, %1$s requires usage access permissions.\n\n</string>
     <string name="tb_enable_recent_apps_instructions_phone">Enable support for recent apps?</string>

@@ -389,13 +389,13 @@ public class AppearanceFragment extends SettingsFragment {
                 .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
                     pref.edit().putInt(key, chosen[0]).apply();
                     refreshFloatingAppearanceSummaries();
-                    U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
+                    U.applyFloatingAppearanceChange(getActivity());
                 })
                 .setNegativeButton(R.string.tb_action_cancel, null)
                 .setNeutralButton(R.string.tb_use_default, (dialog, which) -> {
                     pref.edit().remove(key).apply();
                     refreshFloatingAppearanceSummaries();
-                    U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
+                    U.applyFloatingAppearanceChange(getActivity());
                 })
                 .show();
     }
@@ -557,9 +557,9 @@ public class AppearanceFragment extends SettingsFragment {
                     Preference colorPref = findPreference(preferenceId + "_pref");
                     if(colorPref != null) colorPref.setSummary("#" + String.format("%08x", Color.argb(alpha, red, green, blue)).toUpperCase());
 
-                    // rc6: 控制球/把手颜色改后立即重绘悬浮窗，不必重启 taskbar
+                    // rc7: 控制球/把手颜色改后双保险生效（广播实时刷新 + 重启兜底）
                     if(type == ColorPickerType.ORB_COLOR || type == ColorPickerType.HANDLE_COLOR)
-                        U.sendBroadcast(getActivity(), ACTION_REFRESH_FLOATING_APPEARANCE);
+                        U.applyFloatingAppearanceChange(getActivity());
                     else
                         U.restartTaskbar(getActivity());
                 })

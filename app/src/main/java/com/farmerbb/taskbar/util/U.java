@@ -21,6 +21,7 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.Fragment;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.AppOpsManager;
@@ -1806,6 +1807,26 @@ public class U {
         }
     }
 
+    /**
+     * rc7: 由 Fragment 发起图片选择，结果才会回调到该 Fragment 的 onActivityResult。
+     * 设置页的 AppearanceFragment 用 Activity 发起时，结果回到 MainActivity（未处理），
+     * 导致选好的图片根本没有导入——这是「选取照片不生效」的根因。
+     */
+    public static void showImageChooser(Fragment fragment) {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("image/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+
+        android.app.Activity activity = fragment.getActivity();
+        String message = activity.getResources().getString(R.string.tb_filepicker_select_an_image_file);
+
+        try {
+            fragment.startActivityForResult(Intent.createChooser(intent, message), IMAGE_REQUEST_CODE);
+        } catch (ActivityNotFoundException ex) {
+            showToast(activity, activity.getResources().getString(R.string.tb_filepicker_install_file_manager), 50);
+        }
+    }
+
     @SuppressWarnings("ResultOfMethodCallIgnored")
     public static boolean importImage(Context context, Uri uri, String filename) {
         try {
@@ -2040,6 +2061,17 @@ public class U {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 
+    /**
+     * rc7: 外观偏好变更后的统一生效入口——双保险。
+     * ① 广播：让当前已运行的悬浮窗 controller 立即重绘（无需重启，无闪烁）；
+     * ② 重启 taskbar：兜底重建服务/宿主，覆盖广播未送达的场景（如 controller 尚未 init）。
+     * rc6 只用广播，一旦 controller 未 init 就完全不生效，这是外观设置反复"改了没反应"的退步。
+     */
+    public static void applyFloatingAppearanceChange(Context context) {
+        sendBroadcast(context, ACTION_REFRESH_FLOATING_APPEARANCE);
+        restartTaskbar(context);
+    }
+
     public static void setComponentEnabled(Context context, Class<?> clazz, boolean enabled) {
         ComponentName component = new ComponentName(context, clazz);
         context.getPackageManager().setComponentEnabledSetting(component,
@@ -2199,10 +2231,19 @@ public class U {
     public static int getEffectiveWidgetIntPref(Context context, String param,
                                                 String componentName, String label,
                                                 int globalValue) {
+        Integer override = getWidgetOverrideIntPref(context, param, componentName, label);
+        return override == null ? globalValue : override;
+    }
+
+    /**
+     * rc7: 只返回类别覆盖的原始值，未覆盖返回 null。让调用方在「未覆盖」时能直接读全局偏好，
+     * 避免把 global 固化成 override 缓存、导致全局偏好后续变更不生效。
+     */
+    public static Integer getWidgetOverrideIntPref(Context context, String param,
+                                                   String componentName, String label) {
         WidgetAppearanceOverride overrides = getWidgetAppearanceOverrides(context);
         String category = WidgetAppearanceOverride.categorize(componentName, label);
-        Integer value = overrides.get(category, param);
-        return value == null ? globalValue : value;
+        return overrides.get(category, param);
     }
 
     /**
