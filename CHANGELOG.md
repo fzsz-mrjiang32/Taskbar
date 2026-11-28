@@ -1,5 +1,23 @@
 <!-- Don't forget to bump the latestChangelogVersion inside MainActivity -->
 
+## Changelog for Taskbar 6.2.4-rc3
+
+Settings structure and window interaction refinements on top of rc2:
+
+- The overlay desktop switch is now available directly on the main settings screen, no longer
+  buried under Advanced features.
+- "About Taskbar" is a standalone entry on the main settings screen. It credits the original
+  author and notes that this fork is a human–AI collaboration (Andrew M. Pines with workbuddy),
+  with links to both the original and the new repository.
+- The "enable taskbar" switch moved to the bottom of the settings screen so it is no longer
+  accidentally toggled from the toolbar. Update checking is temporarily disabled.
+- Start menu resizing now clamps the menu to the screen, supports edge dragging, and reflows
+  rows/columns from the actual size unless the user explicitly forces a row or column count.
+- The overlay desktop now has a clear "Done" button and back-key exit from resize mode, a subtle
+  scrim and text shadows for readability on transparent backgrounds, and edge snapping that
+  follows the overlay desktop window.
+- A Google-style Material theme pass across settings, colours and switches.
+
 ## Changelog for Taskbar 6.2.4-rc2
 
 Follow-up to rc1 closing the gaps that were still observable on device:

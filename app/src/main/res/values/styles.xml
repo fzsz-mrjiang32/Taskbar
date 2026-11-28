@@ -21,6 +21,23 @@
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
         <item name="colorSecondary">@color/tb_colorAccent</item>
+        <!-- Material color roles. Preference widgets read these from the theme, so
+             setting them here avoids touching the legacy preference XML. -->
+        <item name="colorSurface">@color/tb_colorSurface</item>
+        <item name="colorSurfaceVariant">@color/tb_colorSurfaceVariant</item>
+        <item name="colorOnPrimary">@color/tb_colorOnPrimary</item>
+        <item name="colorOnSecondary">@color/tb_colorOnPrimary</item>
+        <item name="colorOnSurface">@color/tb_colorOnSurface</item>
+        <item name="colorOnSurfaceVariant">@color/tb_colorOnSurfaceVariant</item>
+        <item name="colorOutline">@color/tb_colorOutline</item>
+        <item name="colorControlActivated">@color/tb_colorPrimary</item>
+        <item name="colorControlNormal">@color/tb_colorOnSurfaceVariant</item>
+        <item name="colorControlHighlight">@color/tb_colorControlHighlight</item>
+        <item name="android:colorBackground">@color/tb_colorSurface</item>
+        <item name="android:windowBackground">@color/tb_colorSurface</item>
+        <item name="android:textColor">@color/tb_colorOnSurface</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant</item>
         <item name="tb_start_menu_background">@color/tb_start_menu_background</item>
         <item name="tb_text_color">@color/tb_text_color</item>
         <item name="tb_main_activity_background">@color/tb_main_activity_background</item>
@@ -32,19 +49,37 @@
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
         <item name="colorSecondary">@color/tb_colorAccent</item>
+        <item name="colorSurface">@color/tb_colorSurface_dark</item>
+        <item name="colorSurfaceVariant">@color/tb_colorSurfaceVariant_dark</item>
+        <item name="colorOnPrimary">@color/tb_colorOnPrimary_dark</item>
+        <item name="colorOnSecondary">@color/tb_colorOnPrimary_dark</item>
+        <item name="colorOnSurface">@color/tb_colorOnSurface_dark</item>
+        <item name="colorOnSurfaceVariant">@color/tb_colorOnSurfaceVariant_dark</item>
+        <item name="colorOutline">@color/tb_colorOutline_dark</item>
+        <item name="colorControlActivated">@color/tb_colorPrimary</item>
+        <item name="colorControlNormal">@color/tb_colorOnSurfaceVariant_dark</item>
+        <item name="colorControlHighlight">@color/tb_colorControlHighlight_dark</item>
+        <item name="android:colorBackground">@color/tb_colorSurface_dark</item>
+        <item name="android:windowBackground">@color/tb_colorSurface_dark</item>
+        <item name="android:textColor">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant_dark</item>
         <item name="tb_start_menu_background">@color/tb_start_menu_background_dark</item>
         <item name="tb_text_color">@color/tb_text_color_dark</item>
         <item name="tb_main_activity_background">@color/tb_main_activity_background_dark</item>
         <item name="tb_settings_icon_color">@color/tb_settings_icon_color_dark</item>
     </style>
 
-    <!-- The action bar switch sits on colorPrimary, so its checked state needs an explicit
-         high-contrast tint instead of the theme's colorAccent (which equals colorPrimary). -->
+    <!-- The toolbar switch is a SwitchCompat on top of colorPrimary, so keep the
+         AppCompat parent for widget compatibility, but apply Material tonal tints
+         (state lists in res/color/) and a 48dp Material touch target. Its checked
+         state must stay high-contrast rather than reusing colorAccent/primary. -->
     <style name="Taskbar.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
         <item name="thumbTint">@color/tb_switch_thumb</item>
         <item name="trackTint">@color/tb_switch_track</item>
-        <item name="switchMinWidth">44dp</item>
+        <item name="switchMinWidth">48dp</item>
         <item name="switchPadding">8dp</item>
+        <item name="android:minHeight">48dp</item>
     </style>
 
     <!-- Fixed-size, theme-independent collapse button used by every taskbar layout. -->
@@ -100,12 +135,18 @@
         <item name="colorPrimary">@color/tb_colorPrimary</item>
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
+        <item name="colorSurface">@color/tb_colorSurface</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant</item>
     </style>
 
     <style name="Taskbar.Dialog.Blacklist.Dark" parent="Theme.AppCompat.Dialog">
         <item name="colorPrimary">@color/tb_colorPrimary</item>
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
+        <item name="colorSurface">@color/tb_colorSurface_dark</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant_dark</item>
     </style>
 
     <style name="Taskbar.Incognito" parent="@android:style/Theme.Material.Light">
@@ -126,12 +167,18 @@
         <item name="android:colorPrimary">@color/tb_colorPrimary</item>
         <item name="android:colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="android:colorAccent">@color/tb_colorAccent</item>
+        <item name="android:colorBackground">@color/tb_colorSurface</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant</item>
     </style>
 
     <style name="Taskbar.Dialog.Preference.Dark" parent="@android:style/Theme.Material.Dialog">
         <item name="android:colorPrimary">@color/tb_colorPrimary</item>
         <item name="android:colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="android:colorAccent">@color/tb_colorAccent</item>
+        <item name="android:colorBackground">@color/tb_colorSurface_dark</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant_dark</item>
     </style>
 
     <style name="Taskbar.DimScreenActivity" parent="Theme.AppCompat">
@@ -145,7 +192,10 @@
         <item name="colorPrimary">@color/tb_colorPrimary</item>
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
-        <item name="android:textColor">@android:color/black</item>
+        <item name="colorSurface">@color/tb_colorSurface</item>
+        <item name="android:textColor">@color/tb_colorOnSurface</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant</item>
         <item name="android:windowMinWidthMajor">95%</item>
         <item name="android:windowMinWidthMinor">95%</item>
     </style>
@@ -154,7 +204,10 @@
         <item name="colorPrimary">@color/tb_colorPrimary</item>
         <item name="colorPrimaryDark">@color/tb_colorPrimaryDark</item>
         <item name="colorAccent">@color/tb_colorAccent</item>
-        <item name="android:textColor">@android:color/white</item>
+        <item name="colorSurface">@color/tb_colorSurface_dark</item>
+        <item name="android:textColor">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorPrimary">@color/tb_colorOnSurface_dark</item>
+        <item name="android:textColorSecondary">@color/tb_colorOnSurfaceVariant_dark</item>
         <item name="android:windowMinWidthMajor">95%</item>
         <item name="android:windowMinWidthMinor">95%</item>
     </style>

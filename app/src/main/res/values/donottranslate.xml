@@ -23,6 +23,10 @@
     <string name="tb_infinity" translatable="false">&#8734;</string>
     <string name="tb_systray_clock" translatable="false">%1$s\n%2$s</string>
     <string name="tb_adb_shell_command" translatable="false">adb shell pm grant %1$s %2$s</string>
+    <string name="tb_about_repo_original" translatable="false">Original project: github.com/farmerbb/Taskbar</string>
+    <string name="tb_about_repo_new" translatable="false">This fork: github.com/fzsz-mrjiang32/Taskbar</string>
+    <string name="tb_about_repo_original_url" translatable="false">https://github.com/farmerbb/Taskbar</string>
+    <string name="tb_about_repo_new_url" translatable="false">https://github.com/fzsz-mrjiang32/Taskbar</string>
 
     <string-array name="tb_pref_start_menu_list_values">
         <item>grid</item>

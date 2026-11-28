@@ -1,31 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/custom_size_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:padding="24dp">
 
-    <EditText
-        android:id="@+id/width"
-        android:layout_width="0dp"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:gravity="center"
-        android:hint="@string/tb_width"
-        android:inputType="number"
-        android:maxLength="4"
-        android:selectAllOnFocus="true" />
+        android:orientation="horizontal">
 
-    <EditText
-        android:id="@+id/height"
-        android:layout_width="0dp"
+        <EditText
+            android:id="@+id/width"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:hint="@string/tb_width"
+            android:inputType="number"
+            android:maxLength="4"
+            android:selectAllOnFocus="true" />
+
+        <EditText
+            android:id="@+id/height"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="16dp"
+            android:gravity="center"
+            android:hint="@string/tb_height"
+            android:inputType="number"
+            android:maxLength="4"
+            android:selectAllOnFocus="true" />
+
+    </LinearLayout>
+
+    <!-- rc3: 仅开始菜单显示，强制行数/列数二选一（填写其一自动清空另一个） -->
+    <LinearLayout
+        android:id="@+id/grid_lock_row"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="16dp"
-        android:gravity="center"
-        android:hint="@string/tb_height"
-        android:inputType="number"
-        android:maxLength="4"
-        android:selectAllOnFocus="true" />
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/forced_rows"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:hint="@string/tb_start_menu_rows"
+            android:inputType="number"
+            android:maxLength="2"
+            android:selectAllOnFocus="true" />
+
+        <EditText
+            android:id="@+id/forced_columns"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="16dp"
+            android:gravity="center"
+            android:hint="@string/tb_start_menu_columns"
+            android:inputType="number"
+            android:maxLength="2"
+            android:selectAllOnFocus="true" />
+
+    </LinearLayout>
 
 </LinearLayout>

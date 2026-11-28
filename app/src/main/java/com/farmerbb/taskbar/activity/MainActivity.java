@@ -82,7 +82,7 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean hasCaption = false;
 
-    private final int latestChangelogVersion = 6;
+    private final int latestChangelogVersion = 7;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

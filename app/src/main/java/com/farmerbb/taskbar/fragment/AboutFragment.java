@@ -79,6 +79,11 @@ public class AboutFragment extends SettingsFragment {
         findPreference(PREF_PREF_SCREEN_APPEARANCE).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_RECENT_APPS).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_ADVANCED).setOnPreferenceClickListener(this);
+        findPreference(PREF_PREF_SCREEN_ABOUT).setOnPreferenceClickListener(this);
+
+        // 根页叠加桌面开关：绑定变更监听，切换时写入 is_modified 并重启任务栏
+        Preference dashboard = findPreference(PREF_DASHBOARD);
+        if(dashboard != null) bindPreferenceSummaryToValue(dashboard);
 
         if(!isLibrary) {
             Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("America/Denver"));
@@ -112,7 +117,8 @@ public class AboutFragment extends SettingsFragment {
 
         switch(p.getKey()) {
             case PREF_ABOUT:
-                U.checkForUpdates(getActivity());
+            case PREF_PREF_SCREEN_ABOUT:
+                showAboutDialog();
                 break;
             case PREF_DONATE:
                 NumberFormat format = NumberFormat.getCurrencyInstance();
@@ -163,6 +169,31 @@ public class AboutFragment extends SettingsFragment {
         }
 
         return super.onPreferenceClick(p);
+    }
+
+    /** 关于详情：致谢文案 + 原作者 + 两个仓库地址，地址按钮用浏览器打开。 */
+    private void showAboutDialog() {
+        String message = getString(R.string.tb_about_credits) + "\n\n"
+                + getString(R.string.tb_about_repo_original) + "\n"
+                + getString(R.string.tb_about_repo_new);
+
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.tb_pref_header_about)
+                .setMessage(message)
+                .setPositiveButton(R.string.tb_about_repo_original,
+                        (dialog, which) -> openRepoUrl(R.string.tb_about_repo_original_url))
+                .setNeutralButton(R.string.tb_about_repo_new,
+                        (dialog, which) -> openRepoUrl(R.string.tb_about_repo_new_url))
+                .setNegativeButton(R.string.tb_action_close, null)
+                .show();
+    }
+
+    private void openRepoUrl(int urlResId) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(getString(urlResId)));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {}
     }
 
     private Drawable getDesktopModeDrawable() {

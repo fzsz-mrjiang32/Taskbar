@@ -81,8 +81,12 @@
     <string name="tb_pref_description_freeform_hack">Allows Taskbar to launch apps in freeform window mode, for a more desktop-like experience.\n\nThis feature is experimental, and may cause issues with standard split-screen multitasking.</string>
 
     <string name="tb_pref_header_about">About Taskbar</string>
-    <string name="tb_pref_about_description">Taskbar: PC-style productivity for Android\n\n&#169; %1$d Braden Farmer\nApp logo by Mark Morilla\n\nClick here to check for updates or leave a rating! %2$s</string>
+    <string name="tb_pref_about_description">Taskbar: PC-style productivity for Android\n\n&#169; %1$d Braden Farmer\nApp logo by Mark Morilla</string>
     <string name="tb_pref_about_description_alt">Taskbar: PC-style productivity for Android\n\n&#169; %1$d Braden Farmer\nApp logo by Mark Morilla</string>
+    <string name="tb_pref_screen_about_summary">Credits, version and source code</string>
+    <string name="tb_about_credits">This fork is a human–AI collaboration by Andrew M. Pines and workbuddy.\nOriginal author: Braden Farmer — thanks for the excellent foundation.</string>
+    <string name="tb_pref_header_overlay_desktop">Overlay desktop</string>
+    <string name="tb_pref_screen_overlay_desktop_summary">Desktop button, icons, widgets and wallpaper</string>
 
     <string name="tb_pref_title_hide_taskbar">Collapse Taskbar when selecting items</string>
 
@@ -307,6 +311,9 @@
     <string name="tb_desktop_background_color_hint">#RRGGBB or #AARRGGBB</string>
     <string name="tb_desktop_background_color_invalid">Invalid color, use #RRGGBB</string>
     <string name="tb_start_menu_size">Start menu size</string>
+    <string name="tb_start_menu_rows">Force rows (0 = auto)</string>
+    <string name="tb_start_menu_columns">Force columns (0 = auto)</string>
+    <string name="tb_desktop_window_done">Done</string>
     <string name="tb_taskbar_size">Taskbar size</string>
     <string name="tb_custom_size_summary">Custom width and height in dp</string>
     <string name="tb_custom_size_value">%1$d dp × %2$d dp</string>

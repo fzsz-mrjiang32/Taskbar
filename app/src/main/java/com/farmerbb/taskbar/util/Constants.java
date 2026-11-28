@@ -198,6 +198,8 @@ public class Constants {
     public static final String PREF_POWER_MENU = "power_menu";
     public static final String PREF_PREF_SCREEN_ADVANCED = "pref_screen_advanced";
     public static final String PREF_PREF_SCREEN_APPEARANCE = "pref_screen_appearance";
+    /** 根设置页「关于任务栏」独立入口。 */
+    public static final String PREF_PREF_SCREEN_ABOUT = "pref_screen_about";
     public static final String PREF_PREF_SCREEN_DESKTOP_MODE = "pref_screen_desktop_mode";
     public static final String PREF_PREF_SCREEN_FREEFORM = "pref_screen_freeform";
     public static final String PREF_PREF_SCREEN_GENERAL = "pref_screen_general";
@@ -238,6 +240,9 @@ public class Constants {
     public static final String PREF_START_MENU_SIZE = "start_menu_size";
     public static final String PREF_START_MENU_CUSTOM_WIDTH = "start_menu_custom_width";
     public static final String PREF_START_MENU_CUSTOM_HEIGHT = "start_menu_custom_height";
+    /** 开始菜单强制行数/列数：0 表示自动（按窗口尺寸重排）；用户只能强指定其一。 */
+    public static final String PREF_START_MENU_ROWS = "start_menu_rows";
+    public static final String PREF_START_MENU_COLUMNS = "start_menu_columns";
     public static final String PREF_TASKBAR_SIZE = "taskbar_size";
     public static final String PREF_TASKBAR_CUSTOM_WIDTH = "taskbar_custom_width";
     public static final String PREF_TASKBAR_CUSTOM_HEIGHT = "taskbar_custom_height";

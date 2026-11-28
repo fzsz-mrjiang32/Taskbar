@@ -81,8 +81,12 @@
     <string name="tb_pref_description_freeform_hack">允许任务栏在自由式窗口模式启动应用，带来更逼真的电脑桌面体验。\n\n这个功能还在试验阶段，可能会与标准分屏多任务发生冲突。</string>
 
     <string name="tb_pref_header_about">关于 任务栏</string>
-    <string name="tb_pref_about_description">任务栏: Android 上 PC 风格的高效率工具\n\n&#169; %1$d Braden Farmer\n应用图标设计 Mark Morilla\n\n点击此处检查更新或者留下评价! %2$s</string>
+    <string name="tb_pref_about_description">任务栏: Android 上 PC 风格的高效率工具\n\n&#169; %1$d Braden Farmer\n应用图标设计 Mark Morilla</string>
     <string name="tb_pref_about_description_alt">任务栏: Android 上 PC 风格的高效率工具\n\n&#169; %1$d Braden Farmer\n应用图标设计 Mark Morilla</string>
+    <string name="tb_pref_screen_about_summary">致谢、版本与源码地址</string>
+    <string name="tb_about_credits">本项目为人机合作成果：Andrew M. Pines 与 workbuddy 协作开发。\n致谢原作者 Braden Farmer，感谢他打下的坚实基础。</string>
+    <string name="tb_pref_header_overlay_desktop">叠加桌面</string>
+    <string name="tb_pref_screen_overlay_desktop_summary">桌面按钮、图标、小组件与壁纸</string>
 
     <string name="tb_pref_title_hide_taskbar">选择项目时收起 任务栏</string>
 
@@ -307,6 +311,9 @@
     <string name="tb_desktop_background_color_hint">#RRGGBB 或 #AARRGGBB</string>
     <string name="tb_desktop_background_color_invalid">颜色无效，请使用 #RRGGBB</string>
     <string name="tb_start_menu_size">开始菜单尺寸</string>
+    <string name="tb_start_menu_rows">强制行数（0 = 自动）</string>
+    <string name="tb_start_menu_columns">强制列数（0 = 自动）</string>
+    <string name="tb_desktop_window_done">完成</string>
     <string name="tb_taskbar_size">任务栏尺寸</string>
     <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>
     <string name="tb_custom_size_value">%1$d dp × %2$d dp</string>

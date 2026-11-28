@@ -42,9 +42,22 @@
         tools:icon="@drawable/tb_desktop_mode"
         android:title="@string/tb_pref_header_desktop_mode" />
 
+    <!-- 叠加桌面开关主入口；高级页保留同 key 的镜像开关供子项 dependency 使用 -->
+    <CheckBoxPreference
+        android:defaultValue="@bool/tb_def_dashboard"
+        android:key="dashboard"
+        android:title="@string/tb_pref_header_overlay_desktop"
+        android:summary="@string/tb_pref_screen_overlay_desktop_summary" />
+
     <Preference
         android:key="pref_screen_advanced"
         android:icon="@drawable/tb_error_outline"
         android:title="@string/tb_pref_header_advanced" />
+
+    <Preference
+        android:key="pref_screen_about"
+        android:icon="@drawable/tb_settings"
+        android:title="@string/tb_pref_header_about"
+        android:summary="@string/tb_pref_screen_about_summary" />
 
 </PreferenceScreen>

@@ -19,6 +19,24 @@
     <color name="tb_colorPrimaryDark">#4F378B</color>
     <color name="tb_colorAccent">#6750A4</color>
 
+    <!-- Material 3 tonal roles: surface / on-surface / outline, light and dark pairs.
+         Kept as separate resources so both theme variants can stay high-contrast. -->
+    <color name="tb_colorSurface">#FEF7FF</color>
+    <color name="tb_colorSurfaceVariant">#E7E0EC</color>
+    <color name="tb_colorOnPrimary">#FFFFFF</color>
+    <color name="tb_colorOnSurface">#1D1B20</color>
+    <color name="tb_colorOnSurfaceVariant">#49454F</color>
+    <color name="tb_colorOutline">#79747E</color>
+    <color name="tb_colorControlHighlight">#1F6750A4</color>
+
+    <color name="tb_colorSurface_dark">#141218</color>
+    <color name="tb_colorSurfaceVariant_dark">#49454F</color>
+    <color name="tb_colorOnPrimary_dark">#FFFFFF</color>
+    <color name="tb_colorOnSurface_dark">#E6E0E9</color>
+    <color name="tb_colorOnSurfaceVariant_dark">#CAC4D0</color>
+    <color name="tb_colorOutline_dark">#938F99</color>
+    <color name="tb_colorControlHighlight_dark">#336750A4</color>
+
     <color name="tb_text_color">#49454F</color>
     <color name="tb_text_color_dark">#E6E0E9</color>
     <color name="tb_start_menu_background">#F7F2FA</color>
@@ -34,7 +52,7 @@
     <color name="tb_switch_thumb_on">#FFFFFFFF</color>
     <color name="tb_switch_thumb_off">#99FFFFFF</color>
     <color name="tb_switch_thumb_disabled">#4DFFFFFF</color>
-    <color name="tb_switch_track_on">#5CFFFFFF</color>
+    <color name="tb_switch_track_on">#66FFFFFF</color>
     <color name="tb_switch_track_off">#21FFFFFF</color>
     <color name="tb_switch_track_disabled">#14FFFFFF</color>
 

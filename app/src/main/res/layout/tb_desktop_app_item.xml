@@ -43,6 +43,10 @@
         android:gravity="center"
         android:maxLines="2"
         android:textColor="@color/tb_desktop_text"
-        android:textSize="11sp" />
+        android:textSize="11sp"
+        android:shadowColor="#CC000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3" />
 
 </LinearLayout>

@@ -188,6 +188,18 @@ public class AppearanceFragment extends SettingsFragment {
         height.setText(Integer.toString(U.getSharedPreferences(getActivity())
                 .getInt(heightKey, defaultHeight)));
 
+        // rc3: 开始菜单强制行数/列数（二选一）；任务栏尺寸对话框隐藏此行。
+        View gridLockRow = dialogLayout.findViewById(R.id.grid_lock_row);
+        EditText forcedRows = dialogLayout.findViewById(R.id.forced_rows);
+        EditText forcedColumns = dialogLayout.findViewById(R.id.forced_columns);
+        if(isStartMenu) {
+            gridLockRow.setVisibility(View.VISIBLE);
+            int savedRows = U.getIntPref(getActivity(), PREF_START_MENU_ROWS, 0);
+            int savedColumns = U.getIntPref(getActivity(), PREF_START_MENU_COLUMNS, 0);
+            if(savedRows > 0) forcedRows.setText(Integer.toString(savedRows));
+            if(savedColumns > 0) forcedColumns.setText(Integer.toString(savedColumns));
+        }
+
         AlertDialog dialog = new AlertDialog.Builder(getActivity())
                 .setTitle(isStartMenu ? R.string.tb_start_menu_size : R.string.tb_taskbar_size)
                 .setView(dialogLayout)
@@ -204,19 +216,32 @@ public class AppearanceFragment extends SettingsFragment {
                         return;
                     }
 
-                    U.getSharedPreferences(getActivity()).edit()
+                    SharedPreferences.Editor editor = U.getSharedPreferences(getActivity()).edit()
                             .putInt(widthKey, widthValue)
-                            .putInt(heightKey, heightValue)
-                            .apply();
+                            .putInt(heightKey, heightValue);
+
+                    if(isStartMenu) {
+                        int rowValue = parseSize(forcedRows);
+                        int colValue = parseSize(forcedColumns);
+                        if(rowValue < 0) rowValue = 0;
+                        if(colValue < 0) colValue = 0;
+                        if(rowValue > 0 && colValue > 0)
+                            colValue = 0; // 二选一：同时填写时以行数为准，清空列数
+                        editor.putInt(PREF_START_MENU_ROWS, rowValue)
+                                .putInt(PREF_START_MENU_COLUMNS, colValue);
+                    }
+                    editor.apply();
                     updateSizeSummary(key);
                     U.restartTaskbar(getActivity());
                 })
                 .setNegativeButton(R.string.tb_action_cancel, null)
                 .setNeutralButton(R.string.tb_use_default, (ignored, which) -> {
-                    U.getSharedPreferences(getActivity()).edit()
+                    SharedPreferences.Editor editor = U.getSharedPreferences(getActivity()).edit()
                             .remove(widthKey)
-                            .remove(heightKey)
-                            .apply();
+                            .remove(heightKey);
+                    if(isStartMenu)
+                        editor.remove(PREF_START_MENU_ROWS).remove(PREF_START_MENU_COLUMNS);
+                    editor.apply();
                     updateSizeSummary(key);
                     U.restartTaskbar(getActivity());
                 })

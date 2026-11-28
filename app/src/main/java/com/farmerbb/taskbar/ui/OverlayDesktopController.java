@@ -365,6 +365,11 @@ public class OverlayDesktopController extends UIController {
 
         root.setOnKeyListener((v, keyCode, event) -> {
             if(keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                // rc3: 调整大小模式下，返回键先退出调整模式，而不是直接关掉桌面。
+                if(windowAdjusting) {
+                    setWindowAdjusting(false);
+                    return true;
+                }
                 if(drawerMode && showingDrawer) {
                     showingDrawer = false;
                     rebuildPages();
@@ -480,6 +485,16 @@ public class OverlayDesktopController extends UIController {
         full.setPadding(Math.round(12 * density), 0, Math.round(4 * density), 0);
         full.setOnClickListener(v -> resetWindowToFullScreen());
         topBar.addView(full, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // rc3: 明确的「完成」出口，避免调整大小后无法退出该模式。
+        TextView done = new TextView(context);
+        done.setText(R.string.tb_desktop_window_done);
+        done.setTextColor(0xFFFFFFFF);
+        done.setTextSize(12);
+        done.setPadding(Math.round(12 * density), 0, 0, 0);
+        done.setOnClickListener(v -> setWindowAdjusting(false));
+        topBar.addView(done, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
@@ -675,6 +690,33 @@ public class OverlayDesktopController extends UIController {
 
         // 网格、widget 尺寸都按新窗口重算
         rebuildPages();
+        // rc3: 桌面窗口边缘变了，已贴边的悬浮 widget 必须按新桌面矩形重新归位，
+        // 否则会停留在旧的（按屏幕算出的）坐标上，看起来像贴着屏幕而不是桌面。
+        reclampFloatingWidgetsToDesktop();
+    }
+
+    /**
+     * rc3: 把所有悬浮 widget 的坐标夹回当前叠加桌面窗口矩形内。
+     * 贴边基准始终是桌面窗口（params.leftMargin / bottomMargin + width / height），
+     * 而不是屏幕边缘；桌面 resize 后立即生效。
+     */
+    private void reclampFloatingWidgetsToDesktop() {
+        if(params == null || floatingParams.isEmpty()) return;
+        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(wm == null) return;
+
+        int areaW = Math.max(1, params.width);
+        int areaH = Math.max(1, params.height);
+        for(java.util.Map.Entry<Integer, WindowManager.LayoutParams> entry : floatingParams.entrySet()) {
+            WindowManager.LayoutParams lp = entry.getValue();
+            if(lp == null) continue;
+            lp.x = Math.max(params.leftMargin,
+                    Math.min(lp.x, params.leftMargin + areaW - Math.max(1, lp.width)));
+            lp.y = Math.max(params.bottomMargin,
+                    Math.min(lp.y, params.bottomMargin + areaH - Math.max(1, lp.height)));
+            View shell = floatingViews.get(entry.getKey());
+            if(shell != null) safeUpdateLayout(wm, shell, lp);
+        }
     }
 
     private void resetWindowToFullScreen() {
@@ -690,6 +732,8 @@ public class OverlayDesktopController extends UIController {
                     defaultWindowRect[2], defaultWindowRect[3]);
         }
         rebuildPages();
+        // rc3: 恢复全屏后同样把悬浮 widget 归位到新的桌面边缘。
+        reclampFloatingWidgetsToDesktop();
     }
 
     private void applyBackground() {
@@ -719,7 +763,9 @@ public class OverlayDesktopController extends UIController {
         if(DesktopBackground.isGradientPreset(value)) {
             scrim.setBackgroundResource(R.drawable.tb_desktop_scrim);
         } else if(argb == 0) {
-            scrim.setBackgroundColor(0);
+            // rc3: 完全透明会让白色图标/文字在浅色壁纸上不可读。
+            // 保留透明观感，但压一层极淡暗色 scrim 提升前景对比度。
+            scrim.setBackgroundColor(0x33000000);
         } else {
             GradientDrawable drawable = new GradientDrawable();
             drawable.setColor(argb);

@@ -63,8 +63,10 @@ import com.farmerbb.taskbar.adapter.StartMenuAdapter;
 import com.farmerbb.taskbar.util.TaskbarPosition;
 import com.farmerbb.taskbar.util.AppEntry;
 import com.farmerbb.taskbar.util.Blacklist;
+import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.helper.FreeformHackHelper;
 import com.farmerbb.taskbar.util.IconCache;
+import com.farmerbb.taskbar.util.StartMenuGeometry;
 import com.farmerbb.taskbar.helper.LauncherHelper;
 import com.farmerbb.taskbar.helper.MenuHelper;
 import com.farmerbb.taskbar.util.TopApps;
@@ -90,6 +92,14 @@ public class StartMenuController extends UIController {
 
     private Handler handler;
     private Thread thread;
+
+    /** rc3: 按窗口尺寸推算（或用户强制）的行列数。 */
+    private int columns;
+    private int gridRows;
+    private int gridColumns;
+    /** rc3: 供 IME 焦点变化时 clamp 高度用，避免改回资源值后越界。 */
+    private int menuAvailHeight;
+    private float menuDensity = 1f;
 
     private boolean hasSubmittedQuery = false;
     private boolean hasHardwareKeyboard = false;
@@ -205,8 +215,21 @@ public class StartMenuController extends UIController {
         boolean customSize = pref.contains(PREF_START_MENU_CUSTOM_WIDTH)
                 || pref.contains(PREF_START_MENU_CUSTOM_HEIGHT);
         int menuWidth = Math.round(U.getIntPref(context, PREF_START_MENU_CUSTOM_WIDTH, 180) * density);
+        int menuHeight = Math.round(U.getIntPref(context, PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
+
+        // rc3: clamp 自定义尺寸到屏幕可用区，避免菜单（尤其 grid 放大后）跑出屏幕。
+        DisplayInfo screen = U.getScreenInfo(context);
+        int availWidth = Math.max(1, screen.width - Math.round(16 * density));
+        int availHeight = Math.max(1, screen.height - Math.round(16 * density)
+                - Math.max(0, params.bottomMargin));
+        menuAvailHeight = availHeight;
+        menuDensity = density;
+        int[] clamped = StartMenuGeometry.clampSize(menuWidth, menuHeight,
+                availWidth, availHeight, density);
+        menuWidth = clamped[0];
+        menuHeight = clamped[1];
+
         if(customSize) {
-            int menuHeight = Math.round(U.getIntPref(context, PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
             ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
             startMenuParams.width = menuWidth;
             startMenuParams.height = menuHeight;
@@ -233,14 +256,18 @@ public class StartMenuController extends UIController {
         if(pref.getBoolean(PREF_VISUAL_FEEDBACK, true))
             startMenu.setRecyclerListener(view -> view.setBackgroundColor(0));
 
-        int columns = context.getResources().getInteger(R.integer.tb_start_menu_columns);
         boolean isGrid = pref.getString(PREF_START_MENU_LAYOUT, "grid").equals("grid");
 
-        if(isGrid) {
-            ViewGroup.LayoutParams gridParams = startMenu.getLayoutParams();
-            gridParams.width = (int) (gridParams.width * (columns / 3f));
-            startMenu.setLayoutParams(gridParams);
-        }
+        // rc3: 列数按 clamp 后的实际宽度推算；用户可强制行数或列数（二选一，互斥）。
+        // 不再按 (columns/3f) 放大菜单宽度——那是菜单跑出屏幕的根因。
+        int forcedRows = U.getIntPref(context, PREF_START_MENU_ROWS, 0);
+        int forcedColumns = U.getIntPref(context, PREF_START_MENU_COLUMNS, 0);
+        int[] grid = StartMenuGeometry.resolveGrid(menuWidth, menuHeight,
+                StartMenuGeometry.ITEM_WIDTH_DP, StartMenuGeometry.ITEM_HEIGHT_DP,
+                forcedRows, forcedColumns, density);
+        gridRows = grid[0];
+        gridColumns = grid[1];
+        columns = gridColumns;
 
         searchView = layout.findViewById(R.id.search);
         searchViewClicked = false;
@@ -251,6 +278,10 @@ public class StartMenuController extends UIController {
         FrameLayout searchViewLayout = layout.findViewById(R.id.search_view_layout);
         startMenuFrame.setBackgroundColor(backgroundTint);
         searchViewLayout.setBackgroundColor(backgroundTint);
+
+        // rc3: 内侧边缘 resize 手柄，拖动改开始菜单尺寸（始终 clamp 在屏幕内）。
+        attachResizeHandle(startMenuFrame, taskbarPosition, menuWidth, menuHeight,
+                screen.width, availHeight, density);
 
         if(shouldShowSearchBox) {
             if(!hasHardwareKeyboard) searchView.setIconifiedByDefault(true);
@@ -355,8 +386,9 @@ public class StartMenuController extends UIController {
                 childLayout.setBackgroundColor(0);
 
             if(isGrid) {
+                // rc3: 与菜单主体同宽（已 clamp），不再乘列数倍率导致搜索栏越界。
                 ViewGroup.LayoutParams gridSearchParams = childLayout.getLayoutParams();
-                gridSearchParams.width = (int) (gridSearchParams.width * (columns / 3f));
+                gridSearchParams.width = menuWidth;
                 childLayout.setLayoutParams(gridSearchParams);
             }
         } else
@@ -435,6 +467,74 @@ public class StartMenuController extends UIController {
             case POSITION_TOP_VERTICAL_RIGHT:
                 return Gravity.TOP | Gravity.RIGHT;
         }
+    }
+
+    /**
+     * rc3: 在开始菜单内侧边缘附加一个透明 resize 手柄。
+     * 拖动时按 StartMenuGeometry.resize 计算新尺寸并即时写回布局，松手落盘到偏好。
+     * 手柄放在与贴边相反的一侧，保证拖动方向 intuitive（向内拖 = 变大）。
+     */
+    private void attachResizeHandle(final FrameLayout frame, String taskbarPosition,
+                                    final int startWidth, final int startHeight,
+                                    final int screenWidth, final int availHeight,
+                                    final float density) {
+        final boolean fromLeft = taskbarPosition.contains("RIGHT");
+        final boolean fromTop = taskbarPosition.contains("TOP");
+
+        int handleW = Math.round(18 * density);
+        int handleH = Math.round(18 * density);
+        int gravity = (fromLeft ? Gravity.LEFT : Gravity.RIGHT)
+                | (fromTop ? Gravity.TOP : Gravity.BOTTOM);
+
+        View handle = new View(U.wrapContext(context));
+        handle.setBackgroundColor(0x00000000);
+        handle.setContentDescription(context.getString(R.string.tb_start_menu_size));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(handleW, handleH, gravity);
+        frame.addView(handle, lp);
+
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float startRawX, startRawY;
+            int startW = startWidth, startH = startHeight;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch(event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startRawX = event.getRawX();
+                        startRawY = event.getRawY();
+                        ViewGroup.LayoutParams p = startMenu.getLayoutParams();
+                        startW = p.width > 0 ? p.width : startWidth;
+                        startH = p.height > 0 ? p.height : startHeight;
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        int dx = Math.round(event.getRawX() - startRawX);
+                        int dy = Math.round(event.getRawY() - startRawY);
+                        int[] size = StartMenuGeometry.resize(startW, startH, dx, dy,
+                                fromLeft, fromTop, screenWidth, availHeight, density);
+                        ViewGroup.LayoutParams moveParams = startMenu.getLayoutParams();
+                        moveParams.width = size[0];
+                        moveParams.height = size[1];
+                        startMenu.setLayoutParams(moveParams);
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL: {
+                        ViewGroup.LayoutParams finalParams = startMenu.getLayoutParams();
+                        int dpW = Math.round(finalParams.width / density);
+                        int dpH = Math.round(finalParams.height / density);
+                        U.getSharedPreferences(context).edit()
+                                .putInt(PREF_START_MENU_CUSTOM_WIDTH, dpW)
+                                .putInt(PREF_START_MENU_CUSTOM_HEIGHT, dpH)
+                                .apply();
+                        // 重建以按新尺寸重排行列（用户强制行列时锁定对应维度）。
+                        U.restartTaskbar(context);
+                        return true;
+                    }
+                    default:
+                        return false;
+                }
+            }
+        });
     }
 
     @VisibleForTesting
@@ -570,7 +670,9 @@ public class StartMenuController extends UIController {
                         if(firstDraw) {
                             SharedPreferences pref = U.getSharedPreferences(context);
                             if(pref.getString(PREF_START_MENU_LAYOUT, "grid").equals("grid")) {
-                                startMenu.setNumColumns(context.getResources().getInteger(R.integer.tb_start_menu_columns));
+                                // rc3: 使用按窗口尺寸推算的列数（含用户强制值），而非固定资源值。
+                                startMenu.setNumColumns(gridColumns > 0 ? gridColumns
+                                        : context.getResources().getInteger(R.integer.tb_start_menu_columns));
                                 adapter = new StartMenuAdapter(context, R.layout.tb_row_alt, entries);
                             } else
                                 adapter = new StartMenuAdapter(context, R.layout.tb_row, entries);
@@ -703,10 +805,12 @@ public class StartMenuController extends UIController {
                 searchView.setOnQueryTextFocusChangeListener((view, b) -> {
                     if(!hasHardwareKeyboard) {
                         ViewGroup.LayoutParams params1 = startMenu.getLayoutParams();
-                        params1.height = context.getResources().getDimensionPixelSize(
+                        int desiredHeight = context.getResources().getDimensionPixelSize(
                                 b && isImeFixDisabled()
                                         ? R.dimen.tb_start_menu_height_half
                                         : R.dimen.tb_start_menu_height);
+                        // rc3: IME 变化时也不允许高度超过屏幕可用区。
+                        params1.height = Math.min(desiredHeight, menuAvailHeight > 0 ? menuAvailHeight : desiredHeight);
                         startMenu.setLayoutParams(params1);
                     }
 
