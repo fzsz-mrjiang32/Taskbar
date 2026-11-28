@@ -100,6 +100,10 @@ public class GeneralFragment extends SettingsFragment {
         }
 
         // 每次回到设置页都重算：进程崩溃重启后文件已经变了，不能用缓存的结果
+        refreshCrashSummary();
+    }
+
+    private void refreshCrashSummary() {
         Preference crashReport = findPreference(PREF_CRASH_REPORT);
         if(crashReport != null) {
             crashReport.setSummary(CrashLogDialog.summary(getActivity()));
@@ -115,7 +119,7 @@ public class GeneralFragment extends SettingsFragment {
                 startActivity(intent);
                 break;
             case PREF_CRASH_REPORT:
-                CrashLogDialog.show(getActivity());
+                CrashLogDialog.show(getActivity(), this::refreshCrashSummary);
                 break;
             case PREF_NOTIFICATION_SETTINGS:
                 Intent intent2 = new Intent();

@@ -204,9 +204,9 @@ public class StartMenuController extends UIController {
         // custom size is opt-in, so the default stays compact on tablets.
         boolean customSize = pref.contains(PREF_START_MENU_CUSTOM_WIDTH)
                 || pref.contains(PREF_START_MENU_CUSTOM_HEIGHT);
-        int menuWidth = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_WIDTH, 180) * density);
+        int menuWidth = Math.round(U.getIntPref(context, PREF_START_MENU_CUSTOM_WIDTH, 180) * density);
         if(customSize) {
-            int menuHeight = Math.round(pref.getInt(PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
+            int menuHeight = Math.round(U.getIntPref(context, PREF_START_MENU_CUSTOM_HEIGHT, 240) * density);
             ViewGroup.LayoutParams startMenuParams = startMenu.getLayoutParams();
             startMenuParams.width = menuWidth;
             startMenuParams.height = menuHeight;

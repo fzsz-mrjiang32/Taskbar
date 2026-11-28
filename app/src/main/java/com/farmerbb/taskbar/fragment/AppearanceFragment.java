@@ -241,14 +241,12 @@ public class AppearanceFragment extends SettingsFragment {
     private void updateSizeSummary(String key) {
         if(findPreference(key) == null) return;
         boolean isStartMenu = PREF_START_MENU_SIZE.equals(key);
-        int width = U.getSharedPreferences(getActivity()).getInt(
+        int width = U.getIntPref(getActivity(),
                 isStartMenu ? PREF_START_MENU_CUSTOM_WIDTH : PREF_TASKBAR_CUSTOM_WIDTH,
-                isStartMenu ? 180 : 480
-        );
-        int height = U.getSharedPreferences(getActivity()).getInt(
+                isStartMenu ? 180 : 480);
+        int height = U.getIntPref(getActivity(),
                 isStartMenu ? PREF_START_MENU_CUSTOM_HEIGHT : PREF_TASKBAR_CUSTOM_HEIGHT,
-                isStartMenu ? 240 : 60
-        );
+                isStartMenu ? 240 : 60);
         findPreference(key).setSummary(getString(R.string.tb_custom_size_value, width, height));
     }
 

@@ -99,10 +99,6 @@
             android:title="@string/tb_pref_shizuku"
             android:summary="@string/tb_pref_shizuku_summary" />
 
-        <Preference
-            android:key="crash_log"
-            android:title="@string/tb_pref_crash_log"
-            android:summary="@string/tb_pref_crash_log_summary" />
     </PreferenceCategory>
 
     <Preference

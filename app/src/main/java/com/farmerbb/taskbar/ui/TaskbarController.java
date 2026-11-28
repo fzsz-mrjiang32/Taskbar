@@ -286,12 +286,12 @@ public class TaskbarController extends UIController {
         // explicit opt-in; without it a 480dp default would cover a third of a tablet.
         boolean customSize = pref.contains(PREF_TASKBAR_CUSTOM_WIDTH)
                 || pref.contains(PREF_TASKBAR_CUSTOM_HEIGHT);
-        final int taskbarLength = Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
+        final int taskbarLength = Math.round(U.getIntPref(context, PREF_TASKBAR_CUSTOM_WIDTH, 480) * density);
         if(customSize) {
             int iconSize = context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size);
             int taskbarThickness = Math.max(
                     iconSize,
-                    Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
+                    Math.round(U.getIntPref(context, PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
             );
             if(positionIsVertical) {
                 params.width = taskbarThickness;

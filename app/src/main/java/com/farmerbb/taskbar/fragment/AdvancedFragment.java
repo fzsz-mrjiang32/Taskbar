@@ -49,7 +49,6 @@ import com.farmerbb.taskbar.activity.KeyboardShortcutActivityLockDevice;
 import com.farmerbb.taskbar.activity.NavigationBarButtonsActivity;
 import com.farmerbb.taskbar.activity.HomeActivity;
 import com.farmerbb.taskbar.activity.KeyboardShortcutActivity;
-import com.farmerbb.taskbar.util.CrashLogDialog;
 import com.farmerbb.taskbar.util.DependencyUtils;
 import com.farmerbb.taskbar.util.DesktopBackground;
 import com.farmerbb.taskbar.util.ForegroundMonitor;
@@ -108,14 +107,24 @@ public class AdvancedFragment extends SettingsFragment {
             background.setSummary(background.getEntry());
             background.setOnPreferenceChangeListener((preference, newValue) -> {
                 ListPreference list = (ListPreference) preference;
-                int index = list.findIndexOfValue(String.valueOf(newValue));
+                String value = String.valueOf(newValue);
+
+                // 自定义颜色：弹出输入框，写入 #RRGGBB 而不是 "custom" 字面量
+                if(DesktopBackground.PRESET_CUSTOM.equals(value)) {
+                    showCustomColorDialog(list);
+                    return false;
+                }
+
+                int index = list.findIndexOfValue(value);
                 list.setSummary(index >= 0 ? list.getEntries()[index] : list.getEntry());
 
-                if(DesktopBackground.PRESET_IMAGE.equals(String.valueOf(newValue))) {
+                if(DesktopBackground.PRESET_IMAGE.equals(value)) {
                     pickBackgroundFile(REQUEST_BACKGROUND_IMAGE, "image/*");
-                } else if(DesktopBackground.PRESET_VIDEO.equals(String.valueOf(newValue))) {
+                } else if(DesktopBackground.PRESET_VIDEO.equals(value)) {
                     pickBackgroundFile(REQUEST_BACKGROUND_VIDEO, "video/*");
                 }
+                // 预设纯色/透明/模糊立即生效；图片/视频选完文件后由 onActivityResult 再刷一次
+                U.sendBroadcast(getActivity(), ACTION_REFRESH_DESKTOP_BACKGROUND);
                 return true;
             });
         }
@@ -137,7 +146,6 @@ public class AdvancedFragment extends SettingsFragment {
             getPreferenceScreen().removePreference(findPreference(PREF_ACCESSIBILITY_KEEPALIVE));
             getPreferenceScreen().removePreference(findPreference(PREF_USAGE_ACCESS));
             getPreferenceScreen().removePreference(findPreference(PREF_SHIZUKU_PRIVILEGES));
-            getPreferenceScreen().removePreference(findPreference(PREF_CRASH_LOG));
             getPreferenceScreen().removePreference(findPreference(PREF_DESKTOP_BACKGROUND_FILE));
 
             findPreference(PREF_CLEAR_PINNED_APPS).setOnPreferenceClickListener(this);
@@ -149,7 +157,6 @@ public class AdvancedFragment extends SettingsFragment {
             findPreference(PREF_ACCESSIBILITY_KEEPALIVE).setOnPreferenceClickListener(this);
             findPreference(PREF_USAGE_ACCESS).setOnPreferenceClickListener(this);
             findPreference(PREF_SHIZUKU_PRIVILEGES).setOnPreferenceClickListener(this);
-            findPreference(PREF_CRASH_LOG).setOnPreferenceClickListener(this);
             findPreference(PREF_DESKTOP_BACKGROUND_FILE).setOnPreferenceClickListener(this);
 
             if(!U.isChromeOs(getActivity()))
@@ -382,9 +389,6 @@ public class AdvancedFragment extends SettingsFragment {
             case PREF_SHIZUKU_PRIVILEGES:
                 applyShizukuPrivileges();
                 break;
-            case PREF_CRASH_LOG:
-                showCrashLog();
-                break;
             case PREF_DESKTOP_BACKGROUND_FILE:
                 pickBackgroundForCurrentType();
                 break;
@@ -394,6 +398,54 @@ public class AdvancedFragment extends SettingsFragment {
     }
 
     // ---------------------------------------------------------------- 壁纸选择
+
+    /** 自定义桌面背景色：输入 #RRGGBB / #AARRGGBB，实时生效。 */
+    private void showCustomColorDialog(final ListPreference list) {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        final EditText input = new EditText(activity);
+        input.setSingleLine(true);
+        input.setHint(R.string.tb_desktop_background_color_hint);
+
+        String current = U.getSharedPreferences(activity)
+                .getString(PREF_DESKTOP_BACKGROUND, "dark");
+        if(current != null && current.startsWith("#")) input.setText(current);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.tb_desktop_background_custom_color)
+                .setView(input)
+                .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
+                    String hex = input.getText().toString().trim();
+                    if(!isValidHexColor(hex)) {
+                        U.showToast(activity, R.string.tb_desktop_background_color_invalid);
+                        return;
+                    }
+                    U.getSharedPreferences(activity).edit()
+                            .putString(PREF_DESKTOP_BACKGROUND, hex)
+                            .apply();
+                    // hex 不在 entryValues 里，setValue 后 summary 显示原始色值
+                    list.setValue(hex);
+                    list.setSummary(hex);
+                    U.sendBroadcast(activity, ACTION_REFRESH_DESKTOP_BACKGROUND);
+                    refreshBackgroundSummary();
+                })
+                .setNegativeButton(R.string.tb_action_cancel, null)
+                .show();
+    }
+
+    private static boolean isValidHexColor(String hex) {
+        if(hex == null || hex.isEmpty() || hex.charAt(0) != '#') return false;
+        int len = hex.length() - 1;
+        if(len != 6 && len != 8) return false;
+        for(int i = 1; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            boolean digit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+                    || (c >= 'A' && c <= 'F');
+            if(!digit) return false;
+        }
+        return true;
+    }
 
     private void pickBackgroundForCurrentType() {
         String value = U.getSharedPreferences(getActivity())
@@ -461,6 +513,8 @@ public class AdvancedFragment extends SettingsFragment {
                 .putString(PREF_DESKTOP_BACKGROUND_URI, uri.toString())
                 .apply();
 
+        // 让正在显示的叠加桌面立即换上新壁纸，不必退出重进
+        U.sendBroadcast(activity, ACTION_REFRESH_DESKTOP_BACKGROUND);
         refreshBackgroundSummary();
     }
 
@@ -468,11 +522,20 @@ public class AdvancedFragment extends SettingsFragment {
         Activity activity = getActivity();
         if(activity == null) return;
 
+        SharedPreferences pref = U.getSharedPreferences(activity);
+        String value = pref.getString(PREF_DESKTOP_BACKGROUND, "dark");
+        ListPreference background = (ListPreference) findPreference(PREF_DESKTOP_BACKGROUND);
+        if(background != null) {
+            int index = background.findIndexOfValue(value);
+            if(value.startsWith("#"))
+                background.setSummary(value);
+            else if(index >= 0)
+                background.setSummary(background.getEntries()[index]);
+        }
+
         Preference file = findPreference(PREF_DESKTOP_BACKGROUND_FILE);
         if(file == null) return;
 
-        SharedPreferences pref = U.getSharedPreferences(activity);
-        String value = pref.getString(PREF_DESKTOP_BACKGROUND, "dark");
         String uri = pref.getString(PREF_DESKTOP_BACKGROUND_URI, null);
 
         boolean media = DesktopBackground.PRESET_IMAGE.equals(value)
@@ -549,10 +612,6 @@ public class AdvancedFragment extends SettingsFragment {
                 });
             }).start();
         });
-    }
-
-    private void showCrashLog() {
-        CrashLogDialog.show(getActivity());
     }
 
     private void refreshPermissionSummaries() {

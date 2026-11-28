@@ -124,6 +124,7 @@
         <item>blur</item>
         <item>image</item>
         <item>video</item>
+        <item>custom</item>
     </string-array>
 
 </resources>

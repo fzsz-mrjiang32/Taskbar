@@ -1,5 +1,22 @@
 <!-- Don't forget to bump the latestChangelogVersion inside MainActivity -->
 
+## Changelog for Taskbar 6.2.4-rc2
+
+Follow-up to rc1 closing the gaps that were still observable on device:
+
+- Firefox web widgets on the overlay desktop no longer jump to the target app on long press.
+  The grid widget container (`ResizableWidgetFrame`) used the system 500ms long-press timeout
+  with a tiny slop and did not cancel child gestures, so WebView won the race and opened the
+  link. It now uses the same early, slop-tolerant long press as the floating window and sends
+  `ACTION_CANCEL` to children before showing the menu.
+- Desktop background now has a Custom colour option (`#RRGGBB` / `#AARRGGBB`), and choosing a
+  wallpaper or colour takes effect immediately on the visible desktop instead of needing a
+  restart.
+- Every integer preference read now goes through the type-tolerant accessor, so a value that
+  was ever stored as a String (older build, restored backup) cannot crash settings.
+- The crash report lives only on the main settings screen, and clearing it refreshes the
+  summary straight away.
+
 ## Changelog for Taskbar 6.2.4-rc1
 
 This release fixes the settings crash that could take the app down while adjusting the floating

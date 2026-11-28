@@ -301,7 +301,11 @@
         <item>模糊壁纸</item>
         <item>图片</item>
         <item>动态壁纸（视频）</item>
+        <item>自定义颜色…</item>
     </string-array>
+    <string name="tb_desktop_background_custom_color">自定义背景颜色</string>
+    <string name="tb_desktop_background_color_hint">#RRGGBB 或 #AARRGGBB</string>
+    <string name="tb_desktop_background_color_invalid">颜色无效，请使用 #RRGGBB</string>
     <string name="tb_start_menu_size">开始菜单尺寸</string>
     <string name="tb_taskbar_size">任务栏尺寸</string>
     <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>

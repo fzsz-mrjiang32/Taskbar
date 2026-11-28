@@ -30,6 +30,8 @@ public final class DesktopBackground {
     public static final String PRESET_BLUR = "blur";
     public static final String PRESET_IMAGE = "image";
     public static final String PRESET_VIDEO = "video";
+    /** 用户自定义的 #RRGGBB / #AARRGGBB，实际颜色值直接写在偏好里。 */
+    public static final String PRESET_CUSTOM = "custom";
 
     private static final int DARK = 0xD9141218;
     private static final int LIGHT = 0xDDFFFFFF;

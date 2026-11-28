@@ -43,4 +43,15 @@ class DesktopBackgroundTest {
         assertFalse(DesktopBackground.isGradientPreset("light"))
         assertFalse(DesktopBackground.isGradientPreset("#112233"))
     }
+
+    @Test
+    fun `custom color values written by settings are parsed correctly`() {
+        // 自定义颜色对话框写入的是 #RRGGBB / #AARRGGBB，parse 必须能直接消费
+        assertEquals(0xFF336699.toInt(), DesktopBackground.parse("#336699"))
+        assertEquals(0x40AABBCC.toInt(), DesktopBackground.parse("#40AABBCC"))
+        // 大写输入也应支持
+        assertEquals(0xFFAABBCC.toInt(), DesktopBackground.parse("#AABBCC"))
+        // custom 字面量（对话框取消时不会落盘，但保险起见）不能显示成彩色
+        assertEquals(DesktopBackground.parse("dark"), DesktopBackground.parse("custom"))
+    }
 }

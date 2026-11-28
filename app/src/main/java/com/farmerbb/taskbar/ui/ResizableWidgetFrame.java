@@ -17,7 +17,6 @@
 package com.farmerbb.taskbar.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,6 +27,8 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
+
+import com.farmerbb.taskbar.util.FloatingWidgetMetrics;
 
 /**
  * 桌面上固定小部件的容器。
@@ -56,6 +57,10 @@ public final class ResizableWidgetFrame extends FrameLayout {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int touchSlop;
+    /** 长按容错位移：比系统 touchSlop 大，手指轻抖不作废长按（火狐 WebView 场景）。 */
+    private final int longPressSlop;
+    /** 比系统长按提前触发，抢在 WebView 自己的长按识别之前接管。 */
+    private final long longPressDelayMs;
     private final float density;
     private final View[] handles = new View[8];
 
@@ -64,6 +69,7 @@ public final class ResizableWidgetFrame extends FrameLayout {
     private boolean longPressPending;
     private boolean resizing;
     private boolean resizable = true;
+    private MotionEvent downEvent;
     private float downRawX;
     private float downRawY;
     private float resizeStartX;
@@ -75,10 +81,32 @@ public final class ResizableWidgetFrame extends FrameLayout {
         @Override
         public void run() {
             longPressPending = false;
+            // 关键：先让子 View（尤其是 WebView / Button）放弃正在识别的长按手势，
+            // 否则火狐搜索框会在系统 500ms 后自己弹出长按菜单并跳转到链接。
+            sendCancelToChildren();
             if(resizable) setHandlesVisible(true);
             if(listener != null) listener.onLongPress();
         }
     };
+
+    /**
+     * 向子 View 补发 ACTION_CANCEL，并清掉 AppWidgetHostView 自己排队的长按回调。
+     * 双保险，缺一都可能让组件自身长按在稍后触发。
+     */
+    private void sendCancelToChildren() {
+        MotionEvent cancel = downEvent == null
+                ? null : MotionEvent.obtain(downEvent);
+        cancelWidgetLongPress();
+        if(cancel == null) return;
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            super.dispatchTouchEvent(cancel);
+        } catch (RuntimeException ignored) {
+            // 子 View 正在被替换时可能抛，取消手势失败不影响宿主菜单
+        } finally {
+            cancel.recycle();
+        }
+    }
 
     private final Runnable hideHandlesRunnable = new Runnable() {
         @Override
@@ -91,6 +119,10 @@ public final class ResizableWidgetFrame extends FrameLayout {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        longPressSlop = Math.max(touchSlop,
+                Math.round(FloatingWidgetMetrics.LONG_PRESS_SLOP_DP * density));
+        longPressDelayMs = FloatingWidgetMetrics.longPressDelayMs(
+                ViewConfiguration.getLongPressTimeout());
         buildHandles();
     }
 
@@ -119,6 +151,7 @@ public final class ResizableWidgetFrame extends FrameLayout {
         super.onDetachedFromWindow();
         handler.removeCallbacks(longPressRunnable);
         handler.removeCallbacks(hideHandlesRunnable);
+        recycleDownEvent();
     }
 
     public void setHandlesVisible(boolean visible) {
@@ -136,6 +169,7 @@ public final class ResizableWidgetFrame extends FrameLayout {
     public void release() {
         handler.removeCallbacks(longPressRunnable);
         handler.removeCallbacks(hideHandlesRunnable);
+        recycleDownEvent();
         listener = null;
     }
 
@@ -144,23 +178,26 @@ public final class ResizableWidgetFrame extends FrameLayout {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if(!isInHandle(ev.getX(), ev.getY())) {
+                    recycleDownEvent();
+                    downEvent = MotionEvent.obtain(ev);
                     downRawX = ev.getRawX();
                     downRawY = ev.getRawY();
                     longPressPending = true;
-                    handler.postDelayed(longPressRunnable,
-                            ViewConfiguration.getLongPressTimeout());
+                    // 动态提前 + 大容错位移：按住轻抖不作废，且抢在 WebView 长按之前
+                    handler.postDelayed(longPressRunnable, longPressDelayMs);
                 }
                 break;
             case MotionEvent.ACTION_MOVE:
                 if(longPressPending) {
                     float dx = ev.getRawX() - downRawX;
                     float dy = ev.getRawY() - downRawY;
-                    if(Math.hypot(dx, dy) > touchSlop) cancelLongPressTimer();
+                    if(Math.hypot(dx, dy) > longPressSlop) cancelLongPressTimer();
                 }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 cancelLongPressTimer();
+                recycleDownEvent();
                 break;
             default:
                 break;
@@ -171,6 +208,29 @@ public final class ResizableWidgetFrame extends FrameLayout {
     private void cancelLongPressTimer() {
         longPressPending = false;
         handler.removeCallbacks(longPressRunnable);
+    }
+
+    private void recycleDownEvent() {
+        if(downEvent != null) {
+            downEvent.recycle();
+            downEvent = null;
+        }
+    }
+
+    /** 清掉本容器及所有子 View 排队的长按回调（AppWidgetHostView 自身也挂了一个）。 */
+    private void cancelWidgetLongPress() {
+        cancelLongPressTimer();
+        cancelLongPressRecursively(this);
+    }
+
+    private static void cancelLongPressRecursively(View view) {
+        view.cancelLongPress();
+        if(view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for(int i = 0; i < group.getChildCount(); i++) {
+                cancelLongPressRecursively(group.getChildAt(i));
+            }
+        }
     }
 
     private boolean isInHandle(float x, float y) {

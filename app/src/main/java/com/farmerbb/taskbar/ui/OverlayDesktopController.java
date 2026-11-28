@@ -175,6 +175,14 @@ public class OverlayDesktopController extends UIController {
         }
     };
 
+    /** 设置页改了壁纸/颜色后，正在显示的桌面立即重绘，无需退出重进。 */
+    private final BroadcastReceiver backgroundReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if(shown) applyBackground();
+        }
+    };
+
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -287,7 +295,7 @@ public class OverlayDesktopController extends UIController {
 
         int taskbarThickness = Math.max(
                 context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size),
-                Math.round(pref.getInt(PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
+                Math.round(U.getIntPref(context, PREF_TASKBAR_CUSTOM_HEIGHT, 60) * density)
         );
         String position = TaskbarPosition.getTaskbarPosition(context);
         DesktopGeometry geometry = DesktopGeometry.calculate(
@@ -299,10 +307,10 @@ public class OverlayDesktopController extends UIController {
         int[] rect = DesktopWindowGeometry.resolve(
                 display.width, display.height,
                 geometry.x, geometry.y, geometry.width, geometry.height,
-                pref.getInt(PREF_DESKTOP_WINDOW_WIDTH, 0),
-                pref.getInt(PREF_DESKTOP_WINDOW_HEIGHT, 0),
-                pref.getInt(PREF_DESKTOP_WINDOW_X, -1),
-                pref.getInt(PREF_DESKTOP_WINDOW_Y, -1),
+                U.getIntPref(context, PREF_DESKTOP_WINDOW_WIDTH, 0),
+                U.getIntPref(context, PREF_DESKTOP_WINDOW_HEIGHT, 0),
+                U.getIntPref(context, PREF_DESKTOP_WINDOW_X, -1),
+                U.getIntPref(context, PREF_DESKTOP_WINDOW_Y, -1),
                 density);
 
         params = new ViewParams(
@@ -399,6 +407,7 @@ public class OverlayDesktopController extends UIController {
 
         U.registerReceiver(context, toggleReceiver, ACTION_TOGGLE_DASHBOARD);
         U.registerReceiver(context, hideReceiver, ACTION_HIDE_DASHBOARD);
+        U.registerReceiver(context, backgroundReceiver, ACTION_REFRESH_DESKTOP_BACKGROUND);
         U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
         U.registerReceiver(context, pickerClosedReceiver, ACTION_DESKTOP_PICKER_CLOSED);
         U.registerReceiver(context, addToDesktopReceiver, ACTION_ADD_TO_DESKTOP);
@@ -2322,6 +2331,7 @@ public class OverlayDesktopController extends UIController {
 
         U.unregisterReceiver(context, toggleReceiver);
         U.unregisterReceiver(context, hideReceiver);
+        U.unregisterReceiver(context, backgroundReceiver);
         U.unregisterReceiver(context, addWidgetReceiver);
         U.unregisterReceiver(context, pickerClosedReceiver);
         U.unregisterReceiver(context, addToDesktopReceiver);

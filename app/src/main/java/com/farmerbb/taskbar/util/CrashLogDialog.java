@@ -34,6 +34,13 @@ public final class CrashLogDialog {
     private CrashLogDialog() {}
 
     public static void show(final Activity activity) {
+        show(activity, null);
+    }
+
+    /**
+     * @param onChanged 日志被清空后回调，让设置页立刻刷新摘要，不必等下次 onResume。
+     */
+    public static void show(final Activity activity, final Runnable onChanged) {
         if(activity == null || activity.isFinishing()) return;
 
         final String log = CrashLogger.latest(activity);
@@ -67,6 +74,7 @@ public final class CrashLogDialog {
                 .setNeutralButton(R.string.tb_crash_log_clear, (dialog, which) -> {
                     CrashLogger.clear(activity);
                     U.showToast(activity, R.string.tb_crash_log_empty);
+                    if(onChanged != null) onChanged.run();
                 })
                 .setNegativeButton(R.string.tb_action_cancel, null)
                 .show();

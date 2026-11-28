@@ -905,12 +905,12 @@ public class U {
             editor.apply();
         }
 
-        return pref.getInt(PREF_BACKGROUND_TINT, context.getResources().getInteger(R.integer.tb_translucent_gray));
+        return readIntCompat(pref, PREF_BACKGROUND_TINT, context.getResources().getInteger(R.integer.tb_translucent_gray));
     }
 
     public static int getAccentColor(Context context) {
         SharedPreferences pref = getSharedPreferences(context);
-        return pref.getInt(PREF_ACCENT_COLOR, context.getResources().getInteger(R.integer.tb_translucent_white));
+        return readIntCompat(pref, PREF_ACCENT_COLOR, context.getResources().getInteger(R.integer.tb_translucent_white));
     }
 
     public static boolean canDrawOverlays(Context context) {
@@ -2164,6 +2164,14 @@ public class U {
         int def = readIntCompat(pref, key + "_default",
                 resId == 0 ? 0 : context.getResources().getInteger(resId));
         return readIntCompat(pref, key, def);
+    }
+
+    /**
+     * 带显式默认值的兼容读取，替代散落各处的裸 {@code pref.getInt(key, def)}。
+     * 兼容被旧版本/备份导入写成 String 的 int 值，避免 ClassCastException。
+     */
+    public static int getIntPref(Context context, String key, int def) {
+        return readIntCompat(getSharedPreferences(getDisplayContext(context)), key, def);
     }
 
     /**

@@ -75,6 +75,8 @@ public class Constants {
     public static final String ACTION_UPDATE_HOME_SCREEN_MARGINS = "org.mrjiang32.farmerbb.taskbar.UPDATE_HOME_SCREEN_MARGINS";
     public static final String ACTION_UPDATE_SWITCH = "org.mrjiang32.farmerbb.taskbar.UPDATE_SWITCH";
     public static final String ACTION_WALLPAPER_CHANGE_REQUESTED = "org.mrjiang32.farmerbb.taskbar.WALLPAPER_CHANGE_REQUESTED";
+    /** 设置页选完壁纸/颜色后通知叠加桌面立即重绘背景。 */
+    public static final String ACTION_REFRESH_DESKTOP_BACKGROUND = "org.mrjiang32.farmerbb.taskbar.REFRESH_DESKTOP_BACKGROUND";
 
     // SharedPreference keys
 
