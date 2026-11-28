@@ -64,6 +64,7 @@ import android.widget.TextView;
 
 import com.farmerbb.taskbar.R;
 import com.farmerbb.taskbar.activity.DesktopWidgetActivity;
+import com.farmerbb.taskbar.activity.MainActivity;
 import com.farmerbb.taskbar.helper.DashboardHelper;
 import com.farmerbb.taskbar.util.AppEntry;
 import com.farmerbb.taskbar.util.DesktopBackground;
@@ -107,6 +108,9 @@ public class OverlayDesktopController extends UIController {
     private static final int DOCK_SLOTS = 5;
     private static final String DOCK_SEPARATOR = ";";
 
+    /** 与 FloatingWidgetView 的 content padding 对应：窗口比 widget 内容四周各大 4dp。 */
+    private static final int FLOATING_CONTENT_INSET_DP = 4;
+
     private UIHost host;
     private FrameLayout root;
     private LinearLayout pages;
@@ -141,6 +145,10 @@ public class OverlayDesktopController extends UIController {
     private final Map<Integer, int[]> floatingDragStarts = new HashMap<>();
     /** 上一次通知 provider 的尺寸（dp），用于跳过无意义的重复上报，避免 provider 反复重排。 */
     private final Map<Integer, int[]> lastReportedSize = new HashMap<>();
+    /** rc4: 收起态把手的三个可配属性，由偏好下发到 FloatingWidgetView。 */
+    private int floatingHandleColor = 0xE6FFFFFF;
+    private int floatingHandleSizeDp = 14;
+    private int floatingHandleExposeDp = 12;
     /** 前台应用哨兵：桌面显示期间有人切到别的应用就收起桌面。 */
     private ForegroundMonitor foregroundMonitor;
 
@@ -688,35 +696,9 @@ public class OverlayDesktopController extends UIController {
                 .putInt(PREF_DESKTOP_WINDOW_Y, dp[3])
                 .apply();
 
-        // 网格、widget 尺寸都按新窗口重算
+        // 网格、widget 尺寸都按新窗口重算。悬浮 widget 按真实屏幕贴边，
+        // 不随叠加桌面窗口夹取，所以这里不再重新归位它们。
         rebuildPages();
-        // rc3: 桌面窗口边缘变了，已贴边的悬浮 widget 必须按新桌面矩形重新归位，
-        // 否则会停留在旧的（按屏幕算出的）坐标上，看起来像贴着屏幕而不是桌面。
-        reclampFloatingWidgetsToDesktop();
-    }
-
-    /**
-     * rc3: 把所有悬浮 widget 的坐标夹回当前叠加桌面窗口矩形内。
-     * 贴边基准始终是桌面窗口（params.leftMargin / bottomMargin + width / height），
-     * 而不是屏幕边缘；桌面 resize 后立即生效。
-     */
-    private void reclampFloatingWidgetsToDesktop() {
-        if(params == null || floatingParams.isEmpty()) return;
-        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        if(wm == null) return;
-
-        int areaW = Math.max(1, params.width);
-        int areaH = Math.max(1, params.height);
-        for(java.util.Map.Entry<Integer, WindowManager.LayoutParams> entry : floatingParams.entrySet()) {
-            WindowManager.LayoutParams lp = entry.getValue();
-            if(lp == null) continue;
-            lp.x = Math.max(params.leftMargin,
-                    Math.min(lp.x, params.leftMargin + areaW - Math.max(1, lp.width)));
-            lp.y = Math.max(params.bottomMargin,
-                    Math.min(lp.y, params.bottomMargin + areaH - Math.max(1, lp.height)));
-            View shell = floatingViews.get(entry.getKey());
-            if(shell != null) safeUpdateLayout(wm, shell, lp);
-        }
     }
 
     private void resetWindowToFullScreen() {
@@ -732,8 +714,6 @@ public class OverlayDesktopController extends UIController {
                     defaultWindowRect[2], defaultWindowRect[3]);
         }
         rebuildPages();
-        // rc3: 恢复全屏后同样把悬浮 widget 归位到新的桌面边缘。
-        reclampFloatingWidgetsToDesktop();
     }
 
     private void applyBackground() {
@@ -1279,9 +1259,15 @@ public class OverlayDesktopController extends UIController {
                 (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if(windowManager == null) return;
 
-        int areaWidth = params.width;
-        int areaHeight = params.height;
-        if(areaWidth <= 1 || areaHeight <= 1) return;
+        // rc4: 贴边/隐藏/移动基准改为真实屏幕，与叠加桌面窗口的大小/位置无关。
+        DisplayInfo screen = U.getScreenInfo(context);
+        int areaWidth = Math.max(1, screen.width);
+        int areaHeight = Math.max(1, screen.height);
+
+        floatingHandleColor = U.getIntPref(context, PREF_FLOATING_HANDLE_COLOR,
+                context.getResources().getInteger(R.integer.tb_def_floating_handle_color));
+        floatingHandleSizeDp = U.getIntPrefWithDefault(context, PREF_FLOATING_HANDLE_SIZE);
+        floatingHandleExposeDp = U.getIntPrefWithDefault(context, PREF_FLOATING_HANDLE_EXPOSE);
 
         Set<Integer> expected = new HashSet<>();
         for(DesktopItem item : desktop.getItems()) {
@@ -1318,13 +1304,16 @@ public class OverlayDesktopController extends UIController {
 
         if(existingParams != null && existingShell != null) {
             // 已经挂在系统上：只同步几何，避免每次重建都闪一下
+            existingShell.setHandleStyle(
+                    floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
             applyFloatingGeometry(item, existingShell, existingParams, areaWidth, areaHeight, info);
+            existingShell.applyOrbStyle();
             safeUpdateLayout(windowManager, existingShell, existingParams);
-            // 收起态窗口只有 12dp 宽，不能拿它去通知 provider，否则远程视图会按窄条重排；
+            // 收起态窗口只有胶囊宽，不能拿它去通知 provider，否则远程视图会按窄条重排；
             // 展开尺寸始终由 floatWidthDp/floatHeightDp 保留
             if(!item.collapsed) {
                 updateWidgetSizePx(finalHostView, item.appWidgetId,
-                        existingParams.width, existingParams.height);
+                        contentWidthPx(existingParams.width), contentHeightPx(existingParams.height));
             }
             return;
         }
@@ -1332,6 +1321,8 @@ public class OverlayDesktopController extends UIController {
         FloatingWidgetView shell = new FloatingWidgetView(U.wrapContext(context), item.label);
         shell.setBarTimeoutMs(
                 U.getIntPrefWithDefault(context, PREF_DESKTOP_WIDGET_BAR_TIMEOUT) * 1000L);
+        shell.setHandleStyle(
+                floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
         shell.setActions(buildFloatingActions(item, shell));
         shell.setWidget(finalHostView);
 
@@ -1345,6 +1336,7 @@ public class OverlayDesktopController extends UIController {
         wmParams.gravity = Gravity.TOP | Gravity.LEFT;
 
         applyFloatingGeometry(item, shell, wmParams, areaWidth, areaHeight, info);
+        shell.applyOrbStyle();
         floatingParams.put(item.appWidgetId, wmParams);
         floatingViews.put(item.appWidgetId, shell);
         bindFloatingDrag(shell, item);
@@ -1353,7 +1345,7 @@ public class OverlayDesktopController extends UIController {
             windowManager.addView(shell, wmParams);
             finalHostView.post(() ->
                     updateWidgetSizePx(finalHostView, item.appWidgetId,
-                            wmParams.width, wmParams.height));
+                            contentWidthPx(wmParams.width), contentHeightPx(wmParams.height)));
         } catch (Exception ignored) {
             floatingParams.remove(item.appWidgetId);
             floatingViews.remove(item.appWidgetId);
@@ -1368,8 +1360,12 @@ public class OverlayDesktopController extends UIController {
                                        int areaHeight,
                                        AppWidgetProviderInfo info) {
         float density = context.getResources().getDisplayMetrics().density;
-        int cellWidth = Math.max(1, areaWidth / Math.max(1, columns));
-        int cellHeight = Math.max(1, areaHeight / Math.max(1, rows));
+        // areaWidth/areaHeight 是真实屏幕尺寸；网格换算仍按叠加桌面窗口，保持原有落位观感
+        int desktopWidth = Math.max(1, params.width);
+        int desktopHeight = Math.max(1, params.height);
+        int cellWidth = Math.max(1, desktopWidth / Math.max(1, columns));
+        int cellHeight = Math.max(1, desktopHeight / Math.max(1, rows));
+        int insetTotal = dp(FLOATING_CONTENT_INSET_DP) * 2;
 
         int minWidthDp = info == null ? 0 : Math.max(0, info.minWidth);
         int minHeightDp = info == null ? 0 : Math.max(0, info.minHeight);
@@ -1380,41 +1376,41 @@ public class OverlayDesktopController extends UIController {
             targetCellsH = Math.max(0, info.targetCellHeight);
         }
 
+        // floatWidthDp/floatHeightDp 记的是 widget 内容尺寸，窗口四周各大 inset
         int expandedWidth = item.floatWidthDp > 0
                 ? dp(item.floatWidthDp)
                 : FloatingWidgetMetrics.initialWidthPx(
-                        minWidthDp, targetCellsW, cellWidth, density, areaWidth);
+                        minWidthDp, targetCellsW, cellWidth, density, desktopWidth);
         int expandedHeight = item.floatHeightDp > 0
                 ? dp(item.floatHeightDp)
                 : FloatingWidgetMetrics.initialHeightPx(
-                        minHeightDp, targetCellsH, cellHeight, density, areaHeight);
+                        minHeightDp, targetCellsH, cellHeight, density, desktopHeight);
 
-        // 窗口尺寸必须落在 [1, 屏幕] 内：WindowManager.addView 收到 0 或负数会抛
-        // IllegalArgumentException，而持久化里可能存着旧版本写坏的 floatWidthDp。
-        expandedWidth = Math.max(1, Math.min(expandedWidth, Math.max(1, areaWidth)));
-        expandedHeight = Math.max(1, Math.min(expandedHeight, Math.max(1, areaHeight)));
+        // WindowManager.addView 收到 0 或负数会抛 IllegalArgumentException；
+        // 内容尺寸还要给四周 inset 留出空间，保证窗口本身不越出屏幕。
+        expandedWidth = Math.max(1, Math.min(expandedWidth,
+                Math.max(1, areaWidth - insetTotal)));
+        expandedHeight = Math.max(1, Math.min(expandedHeight,
+                Math.max(1, areaHeight - insetTotal)));
 
-        int gridX = params.leftMargin + areaWidth * item.column / Math.max(1, columns);
-        int gridY = params.bottomMargin + areaHeight * item.row / Math.max(1, rows);
-        boolean edgeOnLeft = gridX < params.leftMargin + areaWidth / 2;
+        int gridX = params.leftMargin + desktopWidth * item.column / Math.max(1, columns);
+        int gridY = params.bottomMargin + desktopHeight * item.row / Math.max(1, rows);
+        boolean edgeOnLeft = gridX < areaWidth / 2;
+        int windowWidth = expandedWidth + insetTotal;
+        int windowHeight = expandedHeight + insetTotal;
 
         if(item.collapsed) {
-            int handleWidth = FloatingWidgetMetrics.edgeHandleWidthPx(expandedWidth, density);
-            int handleHeight = FloatingWidgetMetrics.edgeHandleHeightPx(expandedHeight, density);
+            int handleWidth = handleWidthPx(expandedWidth);
+            int handleHeight = handleHeightPx(expandedHeight);
             wmParams.width = handleWidth;
             wmParams.height = handleHeight;
-            wmParams.x = edgeOnLeft
-                    ? params.leftMargin
-                    : params.leftMargin + areaWidth - handleWidth;
-            wmParams.y = Math.max(params.bottomMargin,
-                    Math.min(gridY, params.bottomMargin + areaHeight - handleHeight));
+            wmParams.x = edgeOnLeft ? 0 : areaWidth - handleWidth;
+            wmParams.y = Math.max(0, Math.min(gridY, areaHeight - handleHeight));
         } else {
-            wmParams.width = expandedWidth;
-            wmParams.height = expandedHeight;
-            wmParams.x = Math.max(params.leftMargin,
-                    Math.min(gridX, params.leftMargin + areaWidth - expandedWidth));
-            wmParams.y = Math.max(params.bottomMargin,
-                    Math.min(gridY, params.bottomMargin + areaHeight - expandedHeight));
+            wmParams.width = windowWidth;
+            wmParams.height = windowHeight;
+            wmParams.x = Math.max(0, Math.min(gridX, areaWidth - windowWidth));
+            wmParams.y = Math.max(0, Math.min(gridY, areaHeight - windowHeight));
         }
 
         shell.setCollapsed(item.collapsed, edgeOnLeft);
@@ -1424,7 +1420,7 @@ public class OverlayDesktopController extends UIController {
                                                             final FloatingWidgetView shell) {
         return new FloatingWidgetView.Actions() {
             @Override public void onLongPress() {
-                showWidgetMenu(shell, item);
+                showFloatingOrbMenu(shell, item, this);
             }
 
             @Override public void onCollapseRequested() {
@@ -1477,6 +1473,92 @@ public class OverlayDesktopController extends UIController {
         };
     }
 
+    /**
+     * 控制球长按菜单：折叠/展开、缩放、停止悬浮、外观设置。
+     *
+     * <p>复用 showWidgetMenu 的独立 overlay 窗口——宿主 context 来自 Service，
+     * AlertDialog 没有 Activity token，show() 会抛 BadTokenException。</p>
+     */
+    private void showFloatingOrbMenu(final FloatingWidgetView shell,
+                                     final DesktopItem item,
+                                     final FloatingWidgetView.Actions actions) {
+        dismissMenu();
+        final float density = context.getResources().getDisplayMetrics().density;
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(context.getResources().getColor(R.color.tb_start_menu_background_dark));
+        background.setCornerRadius(18 * density);
+        card.setBackground(background);
+        int padding = Math.round(8 * density);
+        card.setPadding(padding, padding, padding, padding);
+
+        card.addView(createMenuItem(item.collapsed
+                ? R.string.tb_widget_expand : R.string.tb_widget_collapse, v -> {
+            dismissMenu();
+            if(item.collapsed) actions.onExpandRequested();
+            else actions.onCollapseRequested();
+        }));
+
+        card.addView(createMenuItem(R.string.tb_widget_menu_resize, v -> {
+            dismissMenu();
+            shell.showBar(3000L);
+        }));
+
+        card.addView(createMenuItem(R.string.tb_widget_menu_stop_floating, v -> {
+            dismissMenu();
+            actions.onStopFloating();
+        }));
+
+        card.addView(createMenuItem(R.string.tb_widget_menu_appearance, v -> {
+            dismissMenu();
+            Intent intent = U.getThemedIntent(context, MainActivity.class);
+            // CLEAR_TASK 保证 singleTask 的 MainActivity 重新走 onCreate，
+            // 而不是仅回调 onNewIntent，确保 EXTRA_OPEN_APPEARANCE 被消费。
+            intent.putExtra(EXTRA_OPEN_APPEARANCE, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            try {
+                context.startActivity(intent);
+            } catch (ActivityNotFoundException ignored) {}
+        }));
+
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(windowManager == null) return;
+
+        DisplayInfo display = U.getDisplayInfo(context);
+        int cardWidth = Math.round(200 * density);
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                cardWidth,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                U.getOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+
+        int[] location = new int[2];
+        shell.getLocationOnScreen(location);
+        lp.x = Math.max(0, Math.min(location[0], display.width - cardWidth));
+        lp.y = Math.max(0, Math.min(location[1] + shell.getHeight() + dp(6),
+                display.height - dp(200)));
+
+        card.setOnTouchListener((v, event) -> {
+            if(event.getAction() == MotionEvent.ACTION_OUTSIDE) {
+                dismissMenu();
+                return true;
+            }
+            return false;
+        });
+
+        try {
+            windowManager.addView(card, lp);
+            menuWindowView = card;
+        } catch (Exception ignored) {}
+    }
+
     /* ------------------------------------------------------------------
      * 悬浮窗拖动：控制栏把手与「长按后直接拖」共用一套起点坐标
      * ------------------------------------------------------------------ */
@@ -1525,8 +1607,9 @@ public class OverlayDesktopController extends UIController {
 
         shell.setAlpha(1f);
         shell.resumeBarAutoHide();
+        DisplayInfo screen = U.getScreenInfo(context);
         snapFloatingWidget(shell, item, lp, windowManager,
-                Math.max(1, params.width), Math.max(1, params.height));
+                Math.max(1, screen.width), Math.max(1, screen.height));
     }
 
     /** 控制栏把手拖动：与「长按后直接拖」共用同一套起点与结算逻辑。 */
@@ -1575,32 +1658,31 @@ public class OverlayDesktopController extends UIController {
                                     int areaWidth,
                                     int areaHeight) {
         float density = context.getResources().getDisplayMetrics().density;
+        int insetTotal = dp(FLOATING_CONTENT_INSET_DP) * 2;
+        // areaWidth/areaHeight 是真实屏幕尺寸，坐标原点为 0，不再减桌面窗口偏移
         FloatingWidgetSnap.Edge edge = FloatingWidgetSnap.resolve(
-                wmParams.x - params.leftMargin, wmParams.y - params.bottomMargin,
-                wmParams.width, wmParams.height, areaWidth, areaHeight, dp(48));
+                wmParams.x, wmParams.y, wmParams.width, wmParams.height,
+                areaWidth, areaHeight, dp(48));
 
-        // 收起前先记下展开尺寸，点击胶囊展开时按原尺寸还原
-        int expandedWidth = wmParams.width;
-        int expandedHeight = wmParams.height;
+        // 收起前先记下 widget 内容尺寸（不含四周留白），点击胶囊展开时按原尺寸还原
+        int expandedWidth = Math.max(1, wmParams.width - insetTotal);
+        int expandedHeight = Math.max(1, wmParams.height - insetTotal);
 
         if(edge == FloatingWidgetSnap.Edge.LEFT || edge == FloatingWidgetSnap.Edge.RIGHT) {
             item.collapsed = true;
-            int handleWidth = FloatingWidgetMetrics.edgeHandleWidthPx(expandedWidth, density);
-            int handleHeight = FloatingWidgetMetrics.edgeHandleHeightPx(expandedHeight, density);
+            int handleWidth = handleWidthPx(expandedWidth);
+            int handleHeight = handleHeightPx(expandedHeight);
             wmParams.width = handleWidth;
             wmParams.height = handleHeight;
-            wmParams.x = edge == FloatingWidgetSnap.Edge.LEFT
-                    ? params.leftMargin
-                    : params.leftMargin + areaWidth - handleWidth;
-            wmParams.y = Math.max(params.bottomMargin,
-                    Math.min(wmParams.y, params.bottomMargin + areaHeight - handleHeight));
+            wmParams.x = edge == FloatingWidgetSnap.Edge.LEFT ? 0 : areaWidth - handleWidth;
+            wmParams.y = Math.max(0, Math.min(wmParams.y, areaHeight - handleHeight));
             shell.setCollapsed(true, edge == FloatingWidgetSnap.Edge.LEFT);
         } else {
             int[] snapped = FloatingWidgetSnap.snapTo(edge,
-                    wmParams.x - params.leftMargin, wmParams.y - params.bottomMargin,
-                    wmParams.width, wmParams.height, areaWidth, areaHeight);
-            wmParams.x = snapped[0] + params.leftMargin;
-            wmParams.y = snapped[1] + params.bottomMargin;
+                    wmParams.x, wmParams.y, wmParams.width, wmParams.height,
+                    areaWidth, areaHeight);
+            wmParams.x = snapped[0];
+            wmParams.y = snapped[1];
             item.collapsed = false;
             shell.setCollapsed(false, false);
         }
@@ -1609,22 +1691,27 @@ public class OverlayDesktopController extends UIController {
         item.floatWidthDp = Math.round(expandedWidth / density);
         item.floatHeightDp = Math.round(expandedHeight / density);
 
-        int cellWidth = Math.max(1, areaWidth / Math.max(1, columns));
-        int cellHeight = Math.max(1, areaHeight / Math.max(1, rows));
+        // 网格换算仍按叠加桌面窗口；悬浮窗口坐标本身已按屏幕结算
+        int desktopWidth = Math.max(1, params.width);
+        int desktopHeight = Math.max(1, params.height);
+        int cellWidth = Math.max(1, desktopWidth / Math.max(1, columns));
+        int cellHeight = Math.max(1, desktopHeight / Math.max(1, rows));
         item.spanX = FloatingWidgetMetrics.spanForSize(expandedWidth, cellWidth);
         item.spanY = FloatingWidgetMetrics.spanForSize(expandedHeight, cellHeight);
-        item.column = DesktopLayout.clampColumn(wmParams.x - params.leftMargin, areaWidth,
+        item.column = DesktopLayout.clampColumn(wmParams.x - params.leftMargin, desktopWidth,
                 Math.max(1, columns - item.spanX + 1));
-        item.row = DesktopLayout.clampRow(wmParams.y - params.bottomMargin, areaHeight,
+        item.row = DesktopLayout.clampRow(wmParams.y - params.bottomMargin, desktopHeight,
                 Math.max(1, rows - item.spanY + 1));
 
         persistDesktop();
         safeUpdateLayout(windowManager, shell, wmParams);
-        // 收起态不通知 provider 缩到 12dp，否则远程视图会按窄条重新排版
+        // 收起态不通知 provider 缩成胶囊宽，否则远程视图会按窄条重新排版
         if(!item.collapsed) {
             updateWidgetSizePx(widgetViews.get(item.appWidgetId), item.appWidgetId,
-                    wmParams.width, wmParams.height);
+                    expandedWidth, expandedHeight);
         }
+        // 窗口移动后 auto 角的可见性可能变了，重算控制球位置
+        shell.post(shell::applyOrbStyle);
     }
 
     /** 边缘拖动缩放：按方向改变窗口宽高，左/上边同时平移坐标，保证对角固定。 */
@@ -1639,11 +1726,14 @@ public class OverlayDesktopController extends UIController {
                 (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if(lp == null || start == null || windowManager == null) return;
 
-        int areaWidth = Math.max(1, params.width);
-        int areaHeight = Math.max(1, params.height);
+        DisplayInfo screen = U.getScreenInfo(context);
+        int areaWidth = Math.max(1, screen.width);
+        int areaHeight = Math.max(1, screen.height);
         float density = context.getResources().getDisplayMetrics().density;
-        int minWidth = FloatingWidgetMetrics.minWidthPx(density);
-        int minHeight = FloatingWidgetMetrics.minHeightPx(density);
+        int insetTotal = dp(FLOATING_CONTENT_INSET_DP) * 2;
+        // start[] 里记的是窗口尺寸，最小值也要把四周留白算进去
+        int minWidth = FloatingWidgetMetrics.minWidthPx(density) + insetTotal;
+        int minHeight = FloatingWidgetMetrics.minHeightPx(density) + insetTotal;
 
         int newX = start[0];
         int newY = start[1];
@@ -1664,17 +1754,16 @@ public class OverlayDesktopController extends UIController {
             newHeight = FloatingWidgetMetrics.resizeHeight(start[3], dy, minHeight, areaHeight);
         }
 
-        newX = Math.max(params.leftMargin,
-                Math.min(newX, params.leftMargin + areaWidth - newWidth));
-        newY = Math.max(params.bottomMargin,
-                Math.min(newY, params.bottomMargin + areaHeight - newHeight));
+        newX = Math.max(0, Math.min(newX, areaWidth - newWidth));
+        newY = Math.max(0, Math.min(newY, areaHeight - newHeight));
 
         lp.x = newX;
         lp.y = newY;
         lp.width = newWidth;
         lp.height = newHeight;
-        item.floatWidthDp = Math.round(newWidth / density);
-        item.floatHeightDp = Math.round(newHeight / density);
+        // floatWidthDp/floatHeightDp 记内容尺寸，窗口额外带 inset
+        item.floatWidthDp = Math.round(Math.max(1, newWidth - insetTotal) / density);
+        item.floatHeightDp = Math.round(Math.max(1, newHeight - insetTotal) / density);
 
         safeUpdateLayout(windowManager, shell, lp);
         // 拖动过程中不通知 provider：每帧 updateAppWidgetSize 会逼宿主与 provider 反复重排
@@ -1689,22 +1778,32 @@ public class OverlayDesktopController extends UIController {
         WindowManager.LayoutParams lp = floatingParams.get(item.appWidgetId);
         if(lp == null) return;
 
-        int areaWidth = Math.max(1, params.width);
-        int areaHeight = Math.max(1, params.height);
-        int cellWidth = Math.max(1, areaWidth / Math.max(1, columns));
-        int cellHeight = Math.max(1, areaHeight / Math.max(1, rows));
+        DisplayInfo screen = U.getScreenInfo(context);
+        int areaWidth = Math.max(1, screen.width);
+        int areaHeight = Math.max(1, screen.height);
+        // 坐标按真实屏幕兜底；网格换算仍按叠加桌面窗口
+        lp.x = Math.max(0, Math.min(lp.x, areaWidth - lp.width));
+        lp.y = Math.max(0, Math.min(lp.y, areaHeight - lp.height));
 
-        item.spanX = FloatingWidgetMetrics.spanForSize(lp.width, cellWidth);
-        item.spanY = FloatingWidgetMetrics.spanForSize(lp.height, cellHeight);
-        item.column = DesktopLayout.clampColumn(lp.x - params.leftMargin, areaWidth,
+        int desktopWidth = Math.max(1, params.width);
+        int desktopHeight = Math.max(1, params.height);
+        int cellWidth = Math.max(1, desktopWidth / Math.max(1, columns));
+        int cellHeight = Math.max(1, desktopHeight / Math.max(1, rows));
+        int insetTotal = dp(FLOATING_CONTENT_INSET_DP) * 2;
+        int contentWidth = Math.max(1, lp.width - insetTotal);
+        int contentHeight = Math.max(1, lp.height - insetTotal);
+
+        item.spanX = FloatingWidgetMetrics.spanForSize(contentWidth, cellWidth);
+        item.spanY = FloatingWidgetMetrics.spanForSize(contentHeight, cellHeight);
+        item.column = DesktopLayout.clampColumn(lp.x - params.leftMargin, desktopWidth,
                 Math.max(1, columns - item.spanX + 1));
-        item.row = DesktopLayout.clampRow(lp.y - params.bottomMargin, areaHeight,
+        item.row = DesktopLayout.clampRow(lp.y - params.bottomMargin, desktopHeight,
                 Math.max(1, rows - item.spanY + 1));
         persistDesktop();
 
         // 缩放全程不碰 provider，松手才通知一次，避免 RemoteViews 连续重排
         updateWidgetSizePx(widgetViews.get(item.appWidgetId), item.appWidgetId,
-                lp.width, lp.height);
+                contentWidth, contentHeight);
     }
 
     /**
@@ -1760,6 +1859,27 @@ public class OverlayDesktopController extends UIController {
 
     private int dp(int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    /** 窗口像素 → widget 内容像素（扣掉 content 四周留白）。 */
+    private int contentWidthPx(int windowWidthPx) {
+        return Math.max(1, windowWidthPx - dp(FLOATING_CONTENT_INSET_DP) * 2);
+    }
+
+    private int contentHeightPx(int windowHeightPx) {
+        return Math.max(1, windowHeightPx - dp(FLOATING_CONTENT_INSET_DP) * 2);
+    }
+
+    /** 收起态胶囊宽度：露出幅度取偏好值，但不宽于 widget 本身。 */
+    private int handleWidthPx(int expandedWidth) {
+        int handle = dp(Math.max(1, floatingHandleExposeDp));
+        return Math.max(1, Math.min(Math.max(1, expandedWidth), handle));
+    }
+
+    /** 收起态胶囊高度：细长条，上限沿用 FloatingWidgetMetrics 的 96dp。 */
+    private int handleHeightPx(int expandedHeight) {
+        int max = dp(FloatingWidgetMetrics.EDGE_HANDLE_MAX_HEIGHT_DP);
+        return Math.max(1, Math.min(Math.max(1, expandedHeight), max));
     }
 
     private void detachAllFloatingWidgets() {

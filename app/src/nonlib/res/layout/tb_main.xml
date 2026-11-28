@@ -33,16 +33,7 @@
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
         app:popupTheme="@style/ThemeOverlay.AppCompat.Light" />
 
-    <LinearLayout
-        android:id="@+id/fragmentContainer"
-        android:orientation="vertical"
-        android:layout_width="@dimen/tb_max_width"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_gravity="center_horizontal"
-        android:background="?attr/tb_start_menu_background" />
-
-    <!-- 开启任务栏开关：从 Toolbar 移到列表底部，水平居中 -->
+    <!-- 开启任务栏开关：位于 Toolbar 下、常规设置之前，水平居中 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -58,5 +49,14 @@
             android:layout_gravity="center_horizontal" />
 
     </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/fragmentContainer"
+        android:orientation="vertical"
+        android:layout_width="@dimen/tb_max_width"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_gravity="center_horizontal"
+        android:background="?attr/tb_start_menu_background" />
 
 </LinearLayout>

@@ -17,6 +17,7 @@
 package com.farmerbb.taskbar.ui;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -32,7 +33,11 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.farmerbb.taskbar.R;
+import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.util.FloatingWidgetMetrics;
+import com.farmerbb.taskbar.util.U;
+
+import static com.farmerbb.taskbar.util.Constants.*;
 
 /**
  * 悬浮小部件外壳。三层纯叠放，互不占位：
@@ -73,6 +78,12 @@ public final class FloatingWidgetView extends FrameLayout {
     public static final long BAR_STAY_VISIBLE = -1L;
 
     /**
+     * content 四周留白（dp）。窗口尺寸比 widget 内容大 2×inset，给 Firefox 这类
+     * 带圆角/描边的 drawable 留出边缘像素，否则贴死窗口边界会被裁掉。
+     */
+    private static final int CONTENT_INSET_DP = 4;
+
+    /**
      * 长按兜底时长。实际使用 {@link #longPressDelayMs}，按系统长按超时动态提前，
      * 在 400ms 的 ROM 上也能抢在 WebView 之前。
      */
@@ -96,6 +107,8 @@ public final class FloatingWidgetView extends FrameLayout {
 
     private final FrameLayout content;
     private final LinearLayout bar;
+    /** 右上角控制球：widget 上唯一持久可见的操作点。 */
+    private final View orb;
     private final TextView title;
     private final View collapseButton;
     private final View stopButton;
@@ -127,6 +140,16 @@ public final class FloatingWidgetView extends FrameLayout {
 
     private long barTimeoutMs = 3000L;
 
+    private int orbRadiusPx;
+    private boolean orbDragging;
+    private boolean orbLongPressFired;
+    private float orbDownX;
+    private float orbDownY;
+
+    /** 收起态把手颜色/大小，来自偏好，由控制器下发。 */
+    private int handleColor = 0xE6FFFFFF;
+    private int handleSizeDp = 14;
+
     private float downRawX;
     private float downRawY;
     private MotionEvent downEvent;
@@ -145,6 +168,14 @@ public final class FloatingWidgetView extends FrameLayout {
         }
     };
 
+    private final Runnable orbLongPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            orbLongPressFired = true;
+            if(actions != null) actions.onLongPress();
+        }
+    };
+
     public FloatingWidgetView(Context context, String label) {
         super(context);
 
@@ -157,6 +188,8 @@ public final class FloatingWidgetView extends FrameLayout {
                 ViewConfiguration.getLongPressTimeout());
 
         content = new FrameLayout(context);
+        int inset = dp(CONTENT_INSET_DP);
+        content.setPadding(inset, inset, inset, inset);
         addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // ---- 控制栏：压在顶部，不占布局高度 ----
@@ -225,6 +258,21 @@ public final class FloatingWidgetView extends FrameLayout {
         hint.setGravity(Gravity.CENTER);
         hint.setVisibility(GONE);
         addView(hint, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // ---- 控制球：最后加入，位于 widget / 缩放热区之上，唯一持久可见的操作点 ----
+        orb = new View(context);
+        orb.setClickable(true);
+        orb.setContentDescription(context.getString(R.string.tb_widget_drag_handle));
+        orb.setOnTouchListener((v, event) -> handleOrbTouch(event));
+        applyOrbStyle();
+        addView(orb);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // 附着后才拿得到屏幕坐标，auto 角需要据此判断球会不会跑出屏幕
+        post(this::applyOrbStyle);
     }
 
     public void setActions(Actions actions) {
@@ -268,8 +316,7 @@ public final class FloatingWidgetView extends FrameLayout {
         handler.removeCallbacks(hideBarRunnable);
         if(collapsed) return;
 
-        bar.setVisibility(VISIBLE);
-        bar.animate().alpha(1f).setDuration(120).start();
+        // rc4: 旧控制栏不再显示，只借用这套显隐机制让 8 个边缘缩放热区短暂可见
         barVisible = true;
         setResizeZonesVisible(true);
 
@@ -282,9 +329,6 @@ public final class FloatingWidgetView extends FrameLayout {
 
         barVisible = false;
         setResizeZonesVisible(false);
-        bar.animate().alpha(0f).setDuration(160).withEndAction(() -> {
-            if(!barVisible) bar.setVisibility(GONE);
-        }).start();
     }
 
     public boolean isBarVisible() {
@@ -327,12 +371,15 @@ public final class FloatingWidgetView extends FrameLayout {
 
         content.setVisibility(collapsed ? GONE : VISIBLE);
         hint.setVisibility(collapsed ? VISIBLE : GONE);
+        orb.setVisibility(collapsed ? GONE : VISIBLE);
         hint.setText(edgeOnLeft ? "\u203a" : "\u2039");
+        hint.setTextColor(contrastColor(handleColor));
+        hint.setTextSize(handleSizeDp);
 
         if(collapsed) {
             GradientDrawable pill = new GradientDrawable();
-            pill.setColor(0xCC1F1F22);
-            pill.setCornerRadius(dp(6));
+            pill.setColor(handleColor);
+            pill.setCornerRadius(dp(Math.max(2, handleSizeDp / 2)));
             pill.setStroke(1, 0x33FFFFFF);
             setBackground(pill);
             setClickable(true);
@@ -351,6 +398,123 @@ public final class FloatingWidgetView extends FrameLayout {
         return collapsed;
     }
 
+    // ---------------------------------------------------------------- 控制球 / 把手外观
+
+    /**
+     * 下发收起态把手样式（颜色 / 字号 / 圆角）。露出幅度由控制器用于计算胶囊宽度。
+     * 外观偏好变更后调用即可刷新；已收起时立即重绘。
+     */
+    public void setHandleStyle(int color, int sizeDp, int exposeDp) {
+        handleColor = color;
+        handleSizeDp = Math.max(1, sizeDp);
+        if(collapsed) setCollapsed(true, edgeOnLeft);
+    }
+
+    /** 按偏好重设控制球的颜色、形状、直径与所在角。 */
+    public void applyOrbStyle() {
+        Context ctx = getContext();
+        SharedPreferences pref = U.getSharedPreferences(ctx);
+
+        int radiusDp = U.getIntPref(ctx, PREF_FLOATING_ORB_RADIUS,
+                ctx.getResources().getInteger(R.integer.tb_def_floating_orb_radius));
+        orbRadiusPx = Math.max(4, dp(radiusDp));
+        int diameter = orbRadiusPx * 2;
+
+        int color = U.getIntPref(ctx, PREF_FLOATING_ORB_COLOR,
+                ctx.getResources().getInteger(R.integer.tb_def_floating_orb_color));
+        String shape = pref.getString(PREF_FLOATING_ORB_SHAPE, ORB_SHAPE_CIRCLE);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        if(ORB_SHAPE_CIRCLE.equals(shape)) {
+            bg.setCornerRadius(orbRadiusPx);
+        } else if(ORB_SHAPE_ROUNDED_RECT.equals(shape)) {
+            bg.setCornerRadius(orbRadiusPx / 3);
+        } else {
+            bg.setCornerRadius(0);
+        }
+        bg.setColor(color);
+        orb.setBackground(bg);
+
+        int margin = Math.max(2, orbRadiusPx / 2);
+        LayoutParams lp = new LayoutParams(diameter, diameter);
+        lp.gravity = resolveOrbGravity(ctx, pref, diameter, margin);
+        lp.setMargins(margin, margin, margin, margin);
+        orb.setLayoutParams(lp);
+        orb.requestLayout();
+    }
+
+    /**
+     * auto 时按右上→左上→右下→左下的顺序挑第一个完整落在屏幕内的角；
+     * 固定角则直接返回偏好值。
+     */
+    private int resolveOrbGravity(Context ctx, SharedPreferences pref,
+                                  int diameter, int margin) {
+        String corner = pref.getString(PREF_FLOATING_ORB_CORNER, ORB_CORNER_AUTO);
+        if(ORB_CORNER_TOP_RIGHT.equals(corner)) return Gravity.TOP | Gravity.RIGHT;
+        if(ORB_CORNER_TOP_LEFT.equals(corner)) return Gravity.TOP | Gravity.LEFT;
+        if(ORB_CORNER_BOTTOM_RIGHT.equals(corner)) return Gravity.BOTTOM | Gravity.RIGHT;
+        if(ORB_CORNER_BOTTOM_LEFT.equals(corner)) return Gravity.BOTTOM | Gravity.LEFT;
+
+        int[] candidates = {
+                Gravity.TOP | Gravity.RIGHT, Gravity.TOP | Gravity.LEFT,
+                Gravity.BOTTOM | Gravity.RIGHT, Gravity.BOTTOM | Gravity.LEFT
+        };
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        DisplayInfo screen = U.getScreenInfo(ctx);
+        for(int gravity : candidates) {
+            int x = loc[0] + ((gravity & Gravity.RIGHT) != 0
+                    ? getWidth() - margin - diameter : margin);
+            int y = loc[1] + ((gravity & Gravity.BOTTOM) != 0
+                    ? getHeight() - margin - diameter : margin);
+            if(x >= 0 && y >= 0 && x + diameter <= screen.width
+                    && y + diameter <= screen.height) return gravity;
+        }
+        return candidates[0];
+    }
+
+    /** 胶囊背景用了可配颜色，箭头取反差色，避免白底白字看不见。 */
+    private static int contrastColor(int background) {
+        int r = Color.red(background);
+        int g = Color.green(background);
+        int b = Color.blue(background);
+        int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+        return luminance > 128 ? 0xFF1F1F22 : 0xE6FFFFFF;
+    }
+
+    /** 控制球：点击拖动移动整个窗口，长按弹出菜单。 */
+    private boolean handleOrbTouch(MotionEvent event) {
+        switch(event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                orbDownX = event.getRawX();
+                orbDownY = event.getRawY();
+                orbDragging = false;
+                orbLongPressFired = false;
+                handler.removeCallbacks(orbLongPressRunnable);
+                handler.postDelayed(orbLongPressRunnable, longPressDelayMs);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                int dx = Math.round(event.getRawX() - orbDownX);
+                int dy = Math.round(event.getRawY() - orbDownY);
+                if(!orbLongPressFired && !orbDragging && Math.hypot(dx, dy) > touchSlop) {
+                    orbDragging = true;
+                    handler.removeCallbacks(orbLongPressRunnable);
+                    if(actions != null) actions.onDragStart();
+                }
+                if(orbDragging && actions != null) actions.onDragMove(dx, dy);
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                handler.removeCallbacks(orbLongPressRunnable);
+                if(orbDragging && actions != null) actions.onDragEnd();
+                orbDragging = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
     // ---------------------------------------------------------------- 触摸
 
     @Override
@@ -358,6 +522,8 @@ public final class FloatingWidgetView extends FrameLayout {
         final int action = ev.getActionMasked();
 
         if(action == MotionEvent.ACTION_DOWN) {
+            // 控制球自带拖动/长按，与 widget 本体的长按手势状态机完全分离
+            if(isInside(orb, ev.getX(), ev.getY())) return super.dispatchTouchEvent(ev);
             resetTouchState(ev);
         } else if(consumingTouch) {
             // 长按已经接管：widget 不再收到任何后续事件

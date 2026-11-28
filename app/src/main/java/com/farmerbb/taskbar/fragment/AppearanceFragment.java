@@ -43,7 +43,7 @@ import static com.farmerbb.taskbar.util.Constants.*;
 public class AppearanceFragment extends SettingsFragment {
     private int alpha, red, green, blue;
 
-    private enum ColorPickerType { BACKGROUND_TINT, ACCENT_COLOR }
+    private enum ColorPickerType { BACKGROUND_TINT, ACCENT_COLOR, ORB_COLOR, HANDLE_COLOR }
 
     @Override
     protected void loadPrefs() {
@@ -86,6 +86,42 @@ public class AppearanceFragment extends SettingsFragment {
         findPreference(PREF_ACCENT_COLOR_PREF).setSummary("#" + String.format("%08x", U.getAccentColor(getActivity())).toUpperCase());
         updateSizeSummary(PREF_START_MENU_SIZE);
         updateSizeSummary(PREF_TASKBAR_SIZE);
+
+        // rc4: 悬浮 widget 控制球 / 贴边把手外观
+        bindPreferenceSummaryToValue(findPreference(PREF_FLOATING_ORB_SHAPE));
+        bindPreferenceSummaryToValue(findPreference(PREF_FLOATING_ORB_CORNER));
+        findPreference(PREF_FLOATING_ORB_COLOR + "_pref").setOnPreferenceClickListener(this);
+        findPreference(PREF_FLOATING_HANDLE_COLOR + "_pref").setOnPreferenceClickListener(this);
+        findPreference(PREF_FLOATING_ORB_RADIUS + "_pref").setOnPreferenceClickListener(this);
+        findPreference(PREF_FLOATING_HANDLE_SIZE + "_pref").setOnPreferenceClickListener(this);
+        findPreference(PREF_FLOATING_HANDLE_EXPOSE + "_pref").setOnPreferenceClickListener(this);
+        refreshFloatingAppearanceSummaries();
+    }
+
+    /** rc4: 刷新控制球/把手各配置项的摘要。 */
+    private void refreshFloatingAppearanceSummaries() {
+        SharedPreferences pref = U.getSharedPreferences(getActivity());
+        int orbColor = pref.getInt(PREF_FLOATING_ORB_COLOR,
+                getResources().getInteger(R.integer.tb_def_floating_orb_color));
+        int handleColor = pref.getInt(PREF_FLOATING_HANDLE_COLOR,
+                getResources().getInteger(R.integer.tb_def_floating_handle_color));
+        Preference orbColorPref = findPreference(PREF_FLOATING_ORB_COLOR + "_pref");
+        Preference handleColorPref = findPreference(PREF_FLOATING_HANDLE_COLOR + "_pref");
+        if(orbColorPref != null) orbColorPref.setSummary("#" + String.format("%08x", orbColor).toUpperCase());
+        if(handleColorPref != null) handleColorPref.setSummary("#" + String.format("%08x", handleColor).toUpperCase());
+
+        int orbRadius = pref.getInt(PREF_FLOATING_ORB_RADIUS,
+                getResources().getInteger(R.integer.tb_def_floating_orb_radius));
+        int handleSize = pref.getInt(PREF_FLOATING_HANDLE_SIZE,
+                getResources().getInteger(R.integer.tb_def_floating_handle_size));
+        int expose = pref.getInt(PREF_FLOATING_HANDLE_EXPOSE,
+                getResources().getInteger(R.integer.tb_def_floating_handle_expose));
+        Preference orbRadiusPref = findPreference(PREF_FLOATING_ORB_RADIUS + "_pref");
+        Preference handleSizePref = findPreference(PREF_FLOATING_HANDLE_SIZE + "_pref");
+        Preference exposePref = findPreference(PREF_FLOATING_HANDLE_EXPOSE + "_pref");
+        if(orbRadiusPref != null) orbRadiusPref.setSummary(orbRadius + " dp");
+        if(handleSizePref != null) handleSizePref.setSummary(handleSize + " dp");
+        if(exposePref != null) exposePref.setSummary(expose + " dp");
     }
 
     @Override
@@ -162,6 +198,24 @@ public class AppearanceFragment extends SettingsFragment {
                 break;
             case PREF_ACCENT_COLOR_PREF:
                 showColorPicker(ColorPickerType.ACCENT_COLOR);
+                break;
+            case PREF_FLOATING_ORB_COLOR + "_pref":
+                showColorPicker(ColorPickerType.ORB_COLOR);
+                break;
+            case PREF_FLOATING_HANDLE_COLOR + "_pref":
+                showColorPicker(ColorPickerType.HANDLE_COLOR);
+                break;
+            case PREF_FLOATING_ORB_RADIUS + "_pref":
+                showNumberPicker(PREF_FLOATING_ORB_RADIUS, R.string.tb_floating_orb_radius,
+                        R.integer.tb_def_floating_orb_radius, 4, 72);
+                break;
+            case PREF_FLOATING_HANDLE_SIZE + "_pref":
+                showNumberPicker(PREF_FLOATING_HANDLE_SIZE, R.string.tb_floating_handle_size,
+                        R.integer.tb_def_floating_handle_size, 2, 48);
+                break;
+            case PREF_FLOATING_HANDLE_EXPOSE + "_pref":
+                showNumberPicker(PREF_FLOATING_HANDLE_EXPOSE, R.string.tb_floating_handle_expose,
+                        R.integer.tb_def_floating_handle_expose, 2, 96);
                 break;
             case PREF_START_MENU_SIZE:
                 showSizePicker(PREF_START_MENU_SIZE);
@@ -294,6 +348,42 @@ public class AppearanceFragment extends SettingsFragment {
         }
     }
 
+    /** rc4: 通用 dp 数值配置对话框（控制球半径 / 把手大小 / 露出幅度）。 */
+    private void showNumberPicker(String key, int titleRes, int defRes, final int min, final int max) {
+        SharedPreferences pref = U.getSharedPreferences(getActivity());
+        int def = getResources().getInteger(defRes);
+        int current = pref.getInt(key, def);
+
+        final EditText input = new EditText(getActivity());
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setText(Integer.toString(current));
+        input.setSelection(input.getText().length());
+
+        new AlertDialog.Builder(getActivity())
+                .setTitle(titleRes)
+                .setView(input)
+                .setPositiveButton(R.string.tb_action_ok, (dialog, which) -> {
+                    int value;
+                    try {
+                        value = Integer.parseInt(input.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        value = def;
+                    }
+                    if(value < min) value = min;
+                    if(value > max) value = max;
+                    pref.edit().putInt(key, value).apply();
+                    refreshFloatingAppearanceSummaries();
+                    U.restartTaskbar(getActivity());
+                })
+                .setNegativeButton(R.string.tb_action_cancel, null)
+                .setNeutralButton(R.string.tb_use_default, (dialog, which) -> {
+                    pref.edit().remove(key).apply();
+                    refreshFloatingAppearanceSummaries();
+                    U.restartTaskbar(getActivity());
+                })
+                .show();
+    }
+
     @SuppressLint("SetTextI18n")
     private void showColorPicker(ColorPickerType type) {
         int color = -1;
@@ -307,6 +397,16 @@ public class AppearanceFragment extends SettingsFragment {
             case ACCENT_COLOR:
                 color = U.getAccentColor(getActivity());
                 dialogTitle = R.string.tb_pref_title_accent_color;
+                break;
+            case ORB_COLOR:
+                color = U.getSharedPreferences(getActivity()).getInt(PREF_FLOATING_ORB_COLOR,
+                        getResources().getInteger(R.integer.tb_def_floating_orb_color));
+                dialogTitle = R.string.tb_floating_orb_color;
+                break;
+            case HANDLE_COLOR:
+                color = U.getSharedPreferences(getActivity()).getInt(PREF_FLOATING_HANDLE_COLOR,
+                        getResources().getInteger(R.integer.tb_def_floating_handle_color));
+                dialogTitle = R.string.tb_floating_handle_color;
                 break;
         }
 
@@ -427,12 +527,19 @@ public class AppearanceFragment extends SettingsFragment {
                         case ACCENT_COLOR:
                             preferenceId = PREF_ACCENT_COLOR;
                             break;
+                        case ORB_COLOR:
+                            preferenceId = PREF_FLOATING_ORB_COLOR;
+                            break;
+                        case HANDLE_COLOR:
+                            preferenceId = PREF_FLOATING_HANDLE_COLOR;
+                            break;
                     }
 
                     SharedPreferences pref = U.getSharedPreferences(getActivity());
                     pref.edit().putInt(preferenceId, Color.argb(alpha, red, green, blue)).apply();
 
-                    findPreference(preferenceId + "_pref").setSummary("#" + String.format("%08x", Color.argb(alpha, red, green, blue)).toUpperCase());
+                    Preference colorPref = findPreference(preferenceId + "_pref");
+                    if(colorPref != null) colorPref.setSummary("#" + String.format("%08x", Color.argb(alpha, red, green, blue)).toUpperCase());
 
                     U.restartTaskbar(getActivity());
                 })

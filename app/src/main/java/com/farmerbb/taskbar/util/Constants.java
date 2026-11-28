@@ -243,6 +243,24 @@ public class Constants {
     /** 开始菜单强制行数/列数：0 表示自动（按窗口尺寸重排）；用户只能强指定其一。 */
     public static final String PREF_START_MENU_ROWS = "start_menu_rows";
     public static final String PREF_START_MENU_COLUMNS = "start_menu_columns";
+
+    // rc4: 悬浮 widget 控制球（取代顶部控制栏）
+    /** 控制球半径（dp）。 */
+    public static final String PREF_FLOATING_ORB_RADIUS = "floating_orb_radius";
+    /** 控制球颜色（ARGB int）。 */
+    public static final String PREF_FLOATING_ORB_COLOR = "floating_orb_color";
+    /** 控制球样式：circle / rounded_rect / square。 */
+    public static final String PREF_FLOATING_ORB_SHAPE = "floating_orb_shape";
+    /** 控制球默认角落：auto(右上优先,不可见时换角) / top_right / top_left / bottom_right / bottom_left。 */
+    public static final String PREF_FLOATING_ORB_CORNER = "floating_orb_corner";
+
+    // rc4: 悬浮 widget 贴边把手（贴到屏幕边缘隐藏后露出的小条）
+    /** 贴边把手颜色（ARGB int）。 */
+    public static final String PREF_FLOATING_HANDLE_COLOR = "floating_handle_color";
+    /** 贴边把手大小（dp，指把手厚度/短边）。 */
+    public static final String PREF_FLOATING_HANDLE_SIZE = "floating_handle_size";
+    /** 贴边露出幅度（dp，收起后露出屏幕内的长度）。 */
+    public static final String PREF_FLOATING_HANDLE_EXPOSE = "floating_handle_expose";
     public static final String PREF_TASKBAR_SIZE = "taskbar_size";
     public static final String PREF_TASKBAR_CUSTOM_WIDTH = "taskbar_custom_width";
     public static final String PREF_TASKBAR_CUSTOM_HEIGHT = "taskbar_custom_height";
@@ -285,6 +303,16 @@ public class Constants {
     public static final String PREF_START_BUTTON_IMAGE_CUSTOM  = "custom";
     public static final String PREF_START_BUTTON_IMAGE_DEFAULT = "default";
 
+    // rc4: 控制球样式 / 角落取值
+    public static final String ORB_SHAPE_CIRCLE = "circle";
+    public static final String ORB_SHAPE_ROUNDED_RECT = "rounded_rect";
+    public static final String ORB_SHAPE_SQUARE = "square";
+    public static final String ORB_CORNER_AUTO = "auto";
+    public static final String ORB_CORNER_TOP_RIGHT = "top_right";
+    public static final String ORB_CORNER_TOP_LEFT = "top_left";
+    public static final String ORB_CORNER_BOTTOM_RIGHT = "bottom_right";
+    public static final String ORB_CORNER_BOTTOM_LEFT = "bottom_left";
+
     // TaskbarPosition values
 
     public static final String POSITION_BOTTOM_LEFT = "bottom_left";
@@ -298,6 +326,8 @@ public class Constants {
 
     // Intent extra keys
 
+    /** MainActivity 启动时直接导航到外观页（供悬浮 widget 的「外观设置」菜单项使用）。 */
+    public static final String EXTRA_OPEN_APPEARANCE = "open_appearance";
     public static final String EXTRA_ACTION = "action";
     public static final String EXTRA_APPWIDGET_ID = "appWidgetId";
     public static final String EXTRA_CELL_ID = "cellId";

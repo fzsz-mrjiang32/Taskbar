@@ -73,6 +73,8 @@
     </string-array>
 
     <string name="tb_pref_theme_default">light</string>
+    <string name="orb_shape_circle_default">circle</string>
+    <string name="orb_corner_auto_default">auto</string>
 
     <string-array name="tb_pref_window_size_list">
         <item>@string/tb_window_size_standard</item>
@@ -129,6 +131,20 @@
         <item>image</item>
         <item>video</item>
         <item>custom</item>
+    </string-array>
+
+    <!-- rc4: 控制球样式 / 角落取值（与 tb_orb_*_list 顺序一一对应） -->
+    <string-array name="tb_orb_shape_values">
+        <item>circle</item>
+        <item>rounded_rect</item>
+        <item>square</item>
+    </string-array>
+    <string-array name="tb_orb_corner_values">
+        <item>auto</item>
+        <item>top_right</item>
+        <item>top_left</item>
+        <item>bottom_right</item>
+        <item>bottom_left</item>
     </string-array>
 
 </resources>

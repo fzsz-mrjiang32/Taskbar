@@ -22,4 +22,10 @@
     <integer name="tb_def_desktop_widget_bar_timeout">3</integer>
     <integer name="tb_def_dashboard_width">6</integer>
     <integer name="tb_def_dashboard_height">4</integer>
+    <!-- rc4 -->
+    <integer name="tb_def_floating_orb_radius">20</integer>
+    <integer name="tb_def_floating_handle_size">14</integer>
+    <integer name="tb_def_floating_handle_expose">12</integer>
+    <integer name="tb_def_floating_orb_color">0xFF6750A4</integer>
+    <integer name="tb_def_floating_handle_color">0xE6FFFFFF</integer>
 </resources>

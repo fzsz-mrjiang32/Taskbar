@@ -33,14 +33,15 @@ import com.farmerbb.taskbar.activity.MainActivity;
 import com.farmerbb.taskbar.util.U;
 
 import java.text.NumberFormat;
-import java.util.Calendar;
 import java.util.Currency;
 import java.util.Locale;
-import java.util.TimeZone;
 
 import static com.farmerbb.taskbar.util.Constants.*;
 
 public class AboutFragment extends SettingsFragment {
+
+    // Constants.java 边界外，主入口 key 先以局部常量绑定
+    private static final String PREF_PREF_SCREEN_OVERLAY_DESKTOP = "pref_screen_overlay_desktop";
 
     private int noThanksCount = 0;
 
@@ -80,24 +81,11 @@ public class AboutFragment extends SettingsFragment {
         findPreference(PREF_PREF_SCREEN_RECENT_APPS).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_ADVANCED).setOnPreferenceClickListener(this);
         findPreference(PREF_PREF_SCREEN_ABOUT).setOnPreferenceClickListener(this);
+        findPreference(PREF_PREF_SCREEN_OVERLAY_DESKTOP).setOnPreferenceClickListener(this);
 
-        // 根页叠加桌面开关：绑定变更监听，切换时写入 is_modified 并重启任务栏
-        Preference dashboard = findPreference(PREF_DASHBOARD);
-        if(dashboard != null) bindPreferenceSummaryToValue(dashboard);
-
-        if(!isLibrary) {
-            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("America/Denver"));
-            calendar.setTimeInMillis(BuildConfig.TIMESTAMP);
-
-            int year = calendar.get(Calendar.YEAR);
-            if(U.isConsumerBuild(getActivity())) {
-                String emoji = new String(Character.toChars(0x1F601));
-
-                findPreference(PREF_ABOUT).setSummary(getString(R.string.tb_pref_about_description, year, emoji));
-                findPreference(PREF_ABOUT).setOnPreferenceClickListener(this);
-            } else
-                findPreference(PREF_ABOUT).setSummary(getString(R.string.tb_pref_about_description_alt, year));
-        }
+        // 版权声明已移到「关于任务栏」独立页，主页不再显示
+        Preference about = findPreference(PREF_ABOUT);
+        if(about != null) getPreferenceScreen().removePreference(about);
     }
 
     @Override
@@ -116,9 +104,8 @@ public class AboutFragment extends SettingsFragment {
         final SharedPreferences pref = U.getSharedPreferences(getActivity());
 
         switch(p.getKey()) {
-            case PREF_ABOUT:
             case PREF_PREF_SCREEN_ABOUT:
-                showAboutDialog();
+                navigateTo(new AboutTaskbarFragment());
                 break;
             case PREF_DONATE:
                 NumberFormat format = NumberFormat.getCurrencyInstance();
@@ -163,37 +150,15 @@ public class AboutFragment extends SettingsFragment {
             case PREF_PREF_SCREEN_DESKTOP_MODE:
                 navigateTo(new DesktopModeFragment());
                 break;
+            case PREF_PREF_SCREEN_OVERLAY_DESKTOP:
+                navigateTo(new OverlayDesktopFragment());
+                break;
             case PREF_PREF_SCREEN_ADVANCED:
                 navigateTo(new AdvancedFragment());
                 break;
         }
 
         return super.onPreferenceClick(p);
-    }
-
-    /** 关于详情：致谢文案 + 原作者 + 两个仓库地址，地址按钮用浏览器打开。 */
-    private void showAboutDialog() {
-        String message = getString(R.string.tb_about_credits) + "\n\n"
-                + getString(R.string.tb_about_repo_original) + "\n"
-                + getString(R.string.tb_about_repo_new);
-
-        new AlertDialog.Builder(getActivity())
-                .setTitle(R.string.tb_pref_header_about)
-                .setMessage(message)
-                .setPositiveButton(R.string.tb_about_repo_original,
-                        (dialog, which) -> openRepoUrl(R.string.tb_about_repo_original_url))
-                .setNeutralButton(R.string.tb_about_repo_new,
-                        (dialog, which) -> openRepoUrl(R.string.tb_about_repo_new_url))
-                .setNegativeButton(R.string.tb_action_close, null)
-                .show();
-    }
-
-    private void openRepoUrl(int urlResId) {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(getString(urlResId)));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException ignored) {}
     }
 
     private Drawable getDesktopModeDrawable() {

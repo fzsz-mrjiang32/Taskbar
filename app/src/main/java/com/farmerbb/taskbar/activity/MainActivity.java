@@ -57,10 +57,8 @@ import com.farmerbb.taskbar.service.TaskbarService;
 import com.farmerbb.taskbar.helper.GlobalHelper;
 import com.farmerbb.taskbar.helper.FreeformHackHelper;
 import com.farmerbb.taskbar.util.CompatUtils;
-import com.farmerbb.taskbar.util.DependencyUtils;
 import com.farmerbb.taskbar.helper.LauncherHelper;
 import com.farmerbb.taskbar.util.U;
-import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
 import java.util.Arrays;
@@ -81,8 +79,6 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private boolean hasCaption = false;
-
-    private final int latestChangelogVersion = 7;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -238,7 +234,8 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 navigateTo(new ManageAppDataFragment());
-            } else if(!getIntent().hasExtra("theme_change")) {
+            } else if(!getIntent().hasExtra("theme_change")
+                    && !getIntent().hasExtra(EXTRA_OPEN_APPEARANCE)) {
                 CompatUtils.grantNotificationPermissionIfNeeded(this);
                 navigateTo(new AboutFragment());
             } else
@@ -318,25 +315,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        if(U.getIntPref(this, "show_changelog", 0) < latestChangelogVersion
-                && U.isConsumerBuild(this)) {
-            Snackbar snackbar = Snackbar.make(
-                    findViewById(R.id.main_activity_layout),
-                    R.string.tb_see_whats_new,
-                    Snackbar.LENGTH_INDEFINITE
-            );
-
-            snackbar.setAction(R.string.tb_action_view, v -> {
-                pref.edit().putInt("show_changelog", latestChangelogVersion).apply();
-
-                Uri uri = Uri.parse("https://github.com/farmerbb/Taskbar/blob/" + BuildConfig.VERSION_CODE + "/CHANGELOG.md");
-                try {
-                    DependencyUtils.openChromeCustomTab(this, uri);
-                } catch (ActivityNotFoundException | IllegalArgumentException ignored) {}
-            });
-
-            snackbar.show();
-        }
     }
 
     @Override
@@ -366,11 +344,6 @@ public class MainActivity extends AppCompatActivity {
 
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && U.isChromeOs(this))
             getWindow().setRestrictedCaptionAreaListener(null);
-
-        if(isFinishing() && U.isConsumerBuild(this)) {
-            SharedPreferences pref = U.getSharedPreferences(this);
-            pref.edit().putInt("show_changelog", latestChangelogVersion).apply();
-        }
 
         super.onDestroy();
     }

@@ -1,4 +1,21 @@
-<!-- Don't forget to bump the latestChangelogVersion inside MainActivity -->
+## Changelog for Taskbar 6.2.4-rc4
+
+Settings rework and floating-widget polish based on user feedback:
+
+- All overlay-desktop settings now live in a dedicated "Overlay desktop mode" screen on the main
+  settings page (same level as Freeform mode), no longer scattered under Advanced features.
+- The "Enable taskbar" switch sits at the very top, directly below the toolbar and above General
+  settings.
+- "About Taskbar" is now a standalone page (not a dialog), holding the copyright notice, credits
+  to the original author, the human–AI collaboration note (Andrew M. Pines with workbuddy), and
+  both repository links. The "what's new" popup is gone.
+- Floating widgets now render with proper padding so rounded widgets (e.g. Firefox search) are no
+  longer clipped. The old top control bar is replaced by a configurable control ball (corner,
+  radius, color, shape) that moves the widget on drag and opens a four-action menu on long press.
+- Floating widgets now snap to the real screen edges (not the overlay-desktop window). The exposed
+  edge handle supports configurable color, size and exposed width.
+- All appearance options are grouped under the Appearance page into Taskbar / Start menu /
+  Overlay desktop categories.
 
 ## Changelog for Taskbar 6.2.4-rc3
 

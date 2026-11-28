@@ -314,6 +314,32 @@
     <string name="tb_start_menu_rows">强制行数（0 = 自动）</string>
     <string name="tb_start_menu_columns">强制列数（0 = 自动）</string>
     <string name="tb_desktop_window_done">完成</string>
+
+    <!-- rc4: 悬浮 widget 控制球与贴边把手 -->
+    <string name="tb_pref_category_taskbar">任务栏</string>
+    <string name="tb_pref_category_start_menu">开始菜单</string>
+    <string name="tb_pref_category_overlay_desktop">叠加桌面</string>
+    <string name="tb_floating_orb_title">悬浮 widget 控制</string>
+    <string name="tb_floating_orb_radius">控制球半径（dp）</string>
+    <string name="tb_floating_orb_color">控制球颜色</string>
+    <string name="tb_floating_orb_shape">控制球样式</string>
+    <string name="tb_floating_orb_corner">控制球位置</string>
+    <string name="tb_floating_handle_title">贴边把手</string>
+    <string name="tb_floating_handle_color">把手颜色</string>
+    <string name="tb_floating_handle_size">把手大小（dp）</string>
+    <string name="tb_floating_handle_expose">露出幅度（dp）</string>
+    <string name="tb_orb_shape_circle">圆形</string>
+    <string name="tb_orb_shape_rounded_rect">圆角矩形</string>
+    <string name="tb_orb_shape_square">正方形</string>
+    <string name="tb_orb_corner_auto">右上角（不可见自动换角）</string>
+    <string name="tb_orb_corner_top_right">右上角</string>
+    <string name="tb_orb_corner_top_left">左上角</string>
+    <string name="tb_orb_corner_bottom_right">右下角</string>
+    <string name="tb_orb_corner_bottom_left">左下角</string>
+    <string name="tb_widget_menu_stop_floating">停止悬浮</string>
+    <string name="tb_widget_menu_resize">缩放</string>
+    <string name="tb_widget_menu_appearance">外观设置</string>
+
     <string name="tb_taskbar_size">任务栏尺寸</string>
     <string name="tb_custom_size_summary">自定义宽度和高度（dp）</string>
     <string name="tb_custom_size_value">%1$d dp × %2$d dp</string>
