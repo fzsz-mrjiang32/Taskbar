@@ -370,6 +370,15 @@
         <item>0</item>
     </string-array>
     <string name="tb_desktop_clock">显示桌面时钟</string>
+    <!-- rc5 -->
+    <string name="tb_desktop_date">显示桌面日期</string>
+    <string name="tb_desktop_date_format">日期格式</string>
+    <string-array name="tb_desktop_date_format_list">
+        <item>短</item>
+        <item>中</item>
+        <item>长</item>
+        <item>完整</item>
+    </string-array>
     <string-array name="tb_widget_sizes">
         <item>1 × 1</item>
         <item>1 × 2</item>

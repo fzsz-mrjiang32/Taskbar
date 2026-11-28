@@ -382,6 +382,15 @@
         <item>0</item>
     </string-array>
     <string name="tb_desktop_clock">Show desktop clock</string>
+    <!-- rc5 -->
+    <string name="tb_desktop_date">Show desktop date</string>
+    <string name="tb_desktop_date_format">Date format</string>
+    <string-array name="tb_desktop_date_format_list">
+        <item>Short</item>
+        <item>Medium</item>
+        <item>Long</item>
+        <item>Full</item>
+    </string-array>
     <string-array name="tb_widget_sizes">
         <item>1 × 1</item>
         <item>1 × 2</item>

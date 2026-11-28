@@ -28,4 +28,6 @@
     <integer name="tb_def_floating_handle_expose">12</integer>
     <integer name="tb_def_floating_orb_color">0xFF6750A4</integer>
     <integer name="tb_def_floating_handle_color">0xE6FFFFFF</integer>
+    <!-- rc5 -->
+    <bool name="tb_def_desktop_date">true</bool>
 </resources>

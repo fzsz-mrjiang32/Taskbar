@@ -724,10 +724,20 @@ public final class FloatingWidgetView extends FrameLayout {
     }
 
     private void setResizeZonesVisible(boolean visible) {
+        // rc5: provider resizeMode=NONE 的 widget 不允许缩放，一律不显示热区。
+        boolean show = visible && resizeEnabled;
         for(View zone : resizeZones) {
             if(zone == null) continue;
-            zone.setVisibility(visible ? VISIBLE : GONE);
+            zone.setVisibility(show ? VISIBLE : GONE);
         }
+    }
+
+    /** rc5: provider 是否允许缩放（由控制器按 resizeMode 下发）。 */
+    private boolean resizeEnabled = true;
+
+    public void setResizeEnabled(boolean enabled) {
+        resizeEnabled = enabled;
+        if(!enabled) setResizeZonesVisible(false);
     }
 
     // ---------------------------------------------------------------- 小工具

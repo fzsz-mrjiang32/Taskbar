@@ -104,6 +104,19 @@ public class DesktopWidgetActivity extends Activity {
         root.setBackgroundColor(background == 0 ? 0xFF141218 : background);
 
         setContentView(root);
+
+        // rc5: 限制选择器窗口不超过屏幕 90% 宽 / 80% 高，避免窄屏或平板上溢出。
+        // 主题里 minWidth 是 70%/80%，这里补上上限（android 没有 windowMaxWidth 主题属性）。
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getMetrics(dm);
+        int maxW = Math.max(1, Math.round(dm.widthPixels * 0.9f));
+        int maxH = Math.max(1, Math.round(dm.heightPixels * 0.8f));
+        android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+        // WRAP_CONTENT/MATCH_PARENT(-2/-1) 时按上限定宽，否则取较小值
+        int w = lp.width <= 0 ? maxW : Math.min(lp.width, maxW);
+        int h = lp.height <= 0 ? android.view.WindowManager.LayoutParams.WRAP_CONTENT
+                : Math.min(lp.height, maxH);
+        getWindow().setLayout(w, h);
     }
 
     private final class ProviderAdapter extends BaseAdapter {

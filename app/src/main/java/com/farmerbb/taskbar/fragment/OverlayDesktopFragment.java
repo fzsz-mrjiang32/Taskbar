@@ -106,6 +106,19 @@ public class OverlayDesktopFragment extends SettingsFragment {
         bindPreferenceSummaryToValue(findPreference(PREF_DASHBOARD));
         bindPreferenceSummaryToValue(findPreference(PREF_DESKTOP_DRAWER_MODE));
         bindPreferenceSummaryToValue(findPreference(PREF_DESKTOP_BACKGROUND));
+
+        // rc5: 时钟/日期偏好变更立即通知桌面重绘，不必退出重进。
+        Preference.OnPreferenceChangeListener clockChanged = (preference, newValue) -> {
+            U.sendBroadcast(getActivity(), ACTION_REFRESH_DESKTOP_CLOCK);
+            return true;
+        };
+        Preference clockPref = findPreference(PREF_DESKTOP_CLOCK);
+        Preference datePref = findPreference(PREF_DESKTOP_DATE);
+        Preference dateFormatPref = findPreference(PREF_DESKTOP_DATE_FORMAT);
+        if(clockPref != null) clockPref.setOnPreferenceChangeListener(clockChanged);
+        if(datePref != null) datePref.setOnPreferenceChangeListener(clockChanged);
+        if(dateFormatPref != null) dateFormatPref.setOnPreferenceChangeListener(clockChanged);
+        if(dateFormatPref != null) bindPreferenceSummaryToValue(dateFormatPref);
     }
 
     @Override

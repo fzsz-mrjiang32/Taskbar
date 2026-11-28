@@ -1,3 +1,17 @@
+## Changelog for Taskbar 6.2.4-rc5
+
+Final pass on the five leftover desktop-widget items:
+
+- Floating widgets now respect the provider's resizeMode: widgets declared non-resizable no longer
+  show resize handles or accept resize gestures (previously the control-ball menu, long-press and
+  resize handler all allowed resizing them).
+- The floating resize menu now honors the configured control-bar timeout instead of a hardcoded 3s.
+- The widget picker now caps its window to 90% width / 80% height so it cannot overflow small or
+  large screens, and closing it always restores floating widgets even if the desktop was hidden.
+- Desktop date is now independent from the clock: separate show-date toggle, configurable date
+  format (short/medium/long/full), live refresh on preference change, and automatic refresh at
+  midnight.
+
 ## Changelog for Taskbar 6.2.4-rc4
 
 Settings rework and floating-widget polish based on user feedback:

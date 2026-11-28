@@ -24,6 +24,8 @@ public class Constants {
     public static final String ACTION_ACCESSIBILITY_ACTION = "org.mrjiang32.farmerbb.taskbar.ACCESSIBILITY_ACTION";
     public static final String ACTION_ADD_WIDGET_COMPLETED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_COMPLETED";
     public static final String ACTION_DESKTOP_PICKER_CLOSED = "org.mrjiang32.farmerbb.taskbar.DESKTOP_PICKER_CLOSED";
+    /** rc5: 设置页改了时钟/日期偏好后，正在显示的桌面立即刷新。 */
+    public static final String ACTION_REFRESH_DESKTOP_CLOCK = "org.mrjiang32.farmerbb.taskbar.REFRESH_DESKTOP_CLOCK";
     public static final String ACTION_ADD_WIDGET_REQUESTED = "org.mrjiang32.farmerbb.taskbar.ADD_WIDGET_REQUESTED";
     public static final String ACTION_ADD_TO_DESKTOP = "org.mrjiang32.farmerbb.taskbar.ADD_TO_DESKTOP";
     public static final String ACTION_CONTEXT_MENU_APPEARING = "org.mrjiang32.farmerbb.taskbar.CONTEXT_MENU_APPEARING";
@@ -129,6 +131,9 @@ public class Constants {
     public static final String PREF_DESKTOP_BACKGROUND_FILE = "desktop_background_file";
     public static final String PREF_DESKTOP_CLOCK = "desktop_clock";
     public static final String PREF_DESKTOP_WIDGET_BAR_TIMEOUT = "desktop_widget_bar_timeout";
+    /** rc5: 桌面日期开关（与时钟独立）与日期格式（short/medium/long/full）。 */
+    public static final String PREF_DESKTOP_DATE = "desktop_date";
+    public static final String PREF_DESKTOP_DATE_FORMAT = "desktop_date_format";
     public static final String PREF_ACCESSIBILITY_KEEPALIVE = "accessibility_keepalive";
     public static final String PREF_SHIZUKU_PRIVILEGES = "shizuku_privileges";
     public static final String PREF_USAGE_ACCESS = "usage_access";
@@ -307,6 +312,12 @@ public class Constants {
     public static final String ORB_SHAPE_CIRCLE = "circle";
     public static final String ORB_SHAPE_ROUNDED_RECT = "rounded_rect";
     public static final String ORB_SHAPE_SQUARE = "square";
+    // rc5: 日期格式取值
+    public static final String DATE_FORMAT_SHORT = "short";
+    public static final String DATE_FORMAT_MEDIUM = "medium";
+    public static final String DATE_FORMAT_LONG = "long";
+    public static final String DATE_FORMAT_FULL = "full";
+
     public static final String ORB_CORNER_AUTO = "auto";
     public static final String ORB_CORNER_TOP_RIGHT = "top_right";
     public static final String ORB_CORNER_TOP_LEFT = "top_left";

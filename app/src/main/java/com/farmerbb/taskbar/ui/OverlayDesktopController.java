@@ -85,6 +85,7 @@ import com.farmerbb.taskbar.widget.DesktopPager;
 
 import java.text.Collator;
 import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -190,6 +191,23 @@ public class OverlayDesktopController extends UIController {
             if(shown) applyBackground();
         }
     };
+
+    /** rc5: 设置页改了时钟/日期偏好后，立即刷新桌面时钟/日期区。 */
+    private final BroadcastReceiver clockReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if(shown) applyClockVisibility();
+        }
+    };
+
+    /** rc5: 跨天时刷新桌面日期（系统广播，需 context.registerReceiver）。 */
+    private final BroadcastReceiver dateChangedReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if(shown) applyClockVisibility();
+        }
+    };
+    private boolean dateChangedRegistered;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -347,18 +365,8 @@ public class OverlayDesktopController extends UIController {
         applyBackground();
         setupWindowChrome(density);
 
-        // 时钟/日期可选：默认开启，用户可在高级设置里关闭
-        boolean showClock = U.getBooleanPrefWithDefault(context, PREF_DESKTOP_CLOCK);
-        View clockView = root.findViewById(R.id.desktop_clock);
-        TextView dateView = root.findViewById(R.id.desktop_date);
-        if(clockView != null) clockView.setVisibility(showClock ? View.VISIBLE : View.GONE);
-        if(dateView != null) {
-            dateView.setVisibility(showClock ? View.VISIBLE : View.GONE);
-            if(showClock) {
-                DateFormat format = DateFormat.getDateInstance(DateFormat.FULL, Locale.getDefault());
-                dateView.setText(format.format(new Date()));
-            }
-        }
+        // rc5: 时钟/日期各自独立开关 + 日期格式可配，见 applyClockVisibility()
+        applyClockVisibility();
 
         ImageButton closeButton = root.findViewById(R.id.desktop_close);
         if(closeButton != null) closeButton.setOnClickListener(v -> hideDesktop());
@@ -421,6 +429,8 @@ public class OverlayDesktopController extends UIController {
         U.registerReceiver(context, toggleReceiver, ACTION_TOGGLE_DASHBOARD);
         U.registerReceiver(context, hideReceiver, ACTION_HIDE_DASHBOARD);
         U.registerReceiver(context, backgroundReceiver, ACTION_REFRESH_DESKTOP_BACKGROUND);
+        U.registerReceiver(context, clockReceiver, ACTION_REFRESH_DESKTOP_CLOCK);
+        registerDateChangedReceiver();
         U.registerReceiver(context, addWidgetReceiver, ACTION_ADD_WIDGET_COMPLETED);
         U.registerReceiver(context, pickerClosedReceiver, ACTION_DESKTOP_PICKER_CLOSED);
         U.registerReceiver(context, addToDesktopReceiver, ACTION_ADD_TO_DESKTOP);
@@ -716,6 +726,33 @@ public class OverlayDesktopController extends UIController {
         rebuildPages();
     }
 
+    /**
+     * rc5: 时钟/日期独立开关 + 日期格式可配。
+     * 由 drawDesktop、设置页刷新广播、以及跨天定时器共同调用。
+     */
+    private void applyClockVisibility() {
+        if(root == null) return;
+        SharedPreferences pref = U.getSharedPreferences(context);
+        boolean showClock = pref.getBoolean(PREF_DESKTOP_CLOCK, true);
+        boolean showDate = U.getBooleanPrefWithDefault(context, PREF_DESKTOP_DATE);
+
+        View clockView = root.findViewById(R.id.desktop_clock);
+        TextView dateView = root.findViewById(R.id.desktop_date);
+        if(clockView != null) clockView.setVisibility(showClock ? View.VISIBLE : View.GONE);
+
+        if(dateView != null) {
+            dateView.setVisibility(showDate ? View.VISIBLE : View.GONE);
+            if(showDate) {
+                String fmt = pref.getString(PREF_DESKTOP_DATE_FORMAT, DATE_FORMAT_FULL);
+                int style = DateFormat.FULL;
+                if(DATE_FORMAT_SHORT.equals(fmt)) style = DateFormat.SHORT;
+                else if(DATE_FORMAT_MEDIUM.equals(fmt)) style = DateFormat.MEDIUM;
+                else if(DATE_FORMAT_LONG.equals(fmt)) style = DateFormat.LONG;
+                dateView.setText(DateFormat.getDateInstance(style, Locale.getDefault()).format(new Date()));
+            }
+        }
+    }
+
     private void applyBackground() {
         if(scrim == null) return;
 
@@ -925,6 +962,15 @@ public class OverlayDesktopController extends UIController {
         U.getSharedPreferences(context).edit()
                 .putString(PREF_DESKTOP_ITEMS, DesktopLayout.serializeAll(desktop.getItems()))
                 .apply();
+    }
+
+    /** rc5: 注册跨天日期刷新（系统广播，不能用 LocalBroadcastManager）。 */
+    private void registerDateChangedReceiver() {
+        if(dateChangedRegistered) return;
+        try {
+            context.registerReceiver(dateChangedReceiver, new IntentFilter(Intent.ACTION_DATE_CHANGED));
+            dateChangedRegistered = true;
+        } catch (RuntimeException ignored) {}
     }
 
     private void registerPackageReceiver() {
@@ -1321,6 +1367,8 @@ public class OverlayDesktopController extends UIController {
         FloatingWidgetView shell = new FloatingWidgetView(U.wrapContext(context), item.label);
         shell.setBarTimeoutMs(
                 U.getIntPrefWithDefault(context, PREF_DESKTOP_WIDGET_BAR_TIMEOUT) * 1000L);
+        // rc5: resizeMode=NONE 的 widget 禁止缩放（长按 widget 本体也不显示热区）
+        shell.setResizeEnabled(item.resizable);
         shell.setHandleStyle(
                 floatingHandleColor, floatingHandleSizeDp, floatingHandleExposeDp);
         shell.setActions(buildFloatingActions(item, shell));
@@ -1501,10 +1549,16 @@ public class OverlayDesktopController extends UIController {
             else actions.onCollapseRequested();
         }));
 
-        card.addView(createMenuItem(R.string.tb_widget_menu_resize, v -> {
-            dismissMenu();
-            shell.showBar(3000L);
-        }));
+        // rc5: resizeMode=NONE 的 widget 不允许缩放（与桌面态 ResizableWidgetFrame 一致）；
+        // 缩放热区停留时长读取「悬浮 widget 控制栏」偏好（0 = 常驻），不再硬编码 3 秒。
+        if(item.resizable) {
+            long barTimeoutMs = U.getIntPrefWithDefault(
+                    context, PREF_DESKTOP_WIDGET_BAR_TIMEOUT) * 1000L;
+            card.addView(createMenuItem(R.string.tb_widget_menu_resize, v -> {
+                dismissMenu();
+                shell.showBar(barTimeoutMs);
+            }));
+        }
 
         card.addView(createMenuItem(R.string.tb_widget_menu_stop_floating, v -> {
             dismissMenu();
@@ -1720,6 +1774,8 @@ public class OverlayDesktopController extends UIController {
                                       int direction,
                                       int dx,
                                       int dy) {
+        // rc5: resizeMode=NONE 的 widget 一律拒绝缩放（防御性，与热区隐藏双保险）
+        if(!item.resizable) return;
         WindowManager.LayoutParams lp = floatingParams.get(item.appWidgetId);
         int[] start = floatingResizeStarts.get(item.appWidgetId);
         WindowManager windowManager =
@@ -2339,6 +2395,11 @@ public class OverlayDesktopController extends UIController {
     }
 
     private void restoreDesktopAfterPicker() {
+        // rc5: 先无条件重建悬浮窗。picker 打开期间桌面若被外部隐藏（shown=false），
+        // 原先的早退会让已被摘掉的悬浮 widget 永久丢失；悬浮窗是独立窗口，与桌面
+        // 是否显示无关，必须始终恢复。
+        syncFloatingWidgets();
+
         if(root == null || !shown || attached || host == null) return;
         try {
             host.addView(root, params);
@@ -2498,6 +2559,12 @@ public class OverlayDesktopController extends UIController {
         U.unregisterReceiver(context, toggleReceiver);
         U.unregisterReceiver(context, hideReceiver);
         U.unregisterReceiver(context, backgroundReceiver);
+        U.unregisterReceiver(context, clockReceiver);
+        if(dateChangedRegistered) {
+            try { context.unregisterReceiver(dateChangedReceiver); }
+            catch (IllegalArgumentException ignored) {}
+            dateChangedRegistered = false;
+        }
         U.unregisterReceiver(context, addWidgetReceiver);
         U.unregisterReceiver(context, pickerClosedReceiver);
         U.unregisterReceiver(context, addToDesktopReceiver);
