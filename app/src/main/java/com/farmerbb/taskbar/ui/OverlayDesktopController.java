@@ -68,6 +68,7 @@ import com.farmerbb.taskbar.util.DesktopLayout;
 import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.util.FloatingWidgetMetrics;
 import com.farmerbb.taskbar.util.FloatingWidgetSnap;
+import com.farmerbb.taskbar.util.ForegroundMonitor;
 import com.farmerbb.taskbar.util.TaskbarPosition;
 import com.farmerbb.taskbar.util.U;
 import com.farmerbb.taskbar.util.WidgetSizeOption;
@@ -128,6 +129,12 @@ public class OverlayDesktopController extends UIController {
     private final Map<Integer, FloatingWidgetView> floatingViews = new HashMap<>();
     /** 缩放开始时记录的 [x, y, width, height]，用于按总位移换算，避免逐帧累积误差。 */
     private final Map<Integer, int[]> floatingResizeStarts = new HashMap<>();
+    /** 拖动开始时记录的 [x, y]，同理。 */
+    private final Map<Integer, int[]> floatingDragStarts = new HashMap<>();
+    /** 上一次通知 provider 的尺寸（dp），用于跳过无意义的重复上报，避免 provider 反复重排。 */
+    private final Map<Integer, int[]> lastReportedSize = new HashMap<>();
+    /** 前台应用哨兵：桌面显示期间有人切到别的应用就收起桌面。 */
+    private ForegroundMonitor foregroundMonitor;
 
     private boolean shown;
     private boolean attached;
@@ -782,12 +789,12 @@ public class OverlayDesktopController extends UIController {
         if(existingParams != null && existingShell != null) {
             // 已经挂在系统上：只同步几何，避免每次重建都闪一下
             applyFloatingGeometry(item, existingShell, existingParams, areaWidth, areaHeight, info);
-            try { windowManager.updateViewLayout(existingShell, existingParams); }
-            catch (Exception ignored) {}
+            safeUpdateLayout(windowManager, existingShell, existingParams);
             // 收起态窗口只有 12dp 宽，不能拿它去通知 provider，否则远程视图会按窄条重排；
             // 展开尺寸始终由 floatWidthDp/floatHeightDp 保留
             if(!item.collapsed) {
-                updateWidgetSizePx(finalHostView, existingParams.width, existingParams.height);
+                updateWidgetSizePx(finalHostView, item.appWidgetId,
+                        existingParams.width, existingParams.height);
             }
             return;
         }
@@ -810,12 +817,13 @@ public class OverlayDesktopController extends UIController {
         applyFloatingGeometry(item, shell, wmParams, areaWidth, areaHeight, info);
         floatingParams.put(item.appWidgetId, wmParams);
         floatingViews.put(item.appWidgetId, shell);
-        bindFloatingDrag(shell, item, wmParams, windowManager, areaWidth, areaHeight);
+        bindFloatingDrag(shell, item);
 
         try {
             windowManager.addView(shell, wmParams);
             finalHostView.post(() ->
-                    updateWidgetSizePx(finalHostView, wmParams.width, wmParams.height));
+                    updateWidgetSizePx(finalHostView, item.appWidgetId,
+                            wmParams.width, wmParams.height));
         } catch (Exception ignored) {
             floatingParams.remove(item.appWidgetId);
             floatingViews.remove(item.appWidgetId);
@@ -850,6 +858,11 @@ public class OverlayDesktopController extends UIController {
                 ? dp(item.floatHeightDp)
                 : FloatingWidgetMetrics.initialHeightPx(
                         minHeightDp, targetCellsH, cellHeight, density, areaHeight);
+
+        // 窗口尺寸必须落在 [1, 屏幕] 内：WindowManager.addView 收到 0 或负数会抛
+        // IllegalArgumentException，而持久化里可能存着旧版本写坏的 floatWidthDp。
+        expandedWidth = Math.max(1, Math.min(expandedWidth, Math.max(1, areaWidth)));
+        expandedHeight = Math.max(1, Math.min(expandedHeight, Math.max(1, areaHeight)));
 
         int gridX = params.leftMargin + areaWidth * item.column / Math.max(1, columns);
         int gridY = params.bottomMargin + areaHeight * item.row / Math.max(1, rows);
@@ -919,17 +932,76 @@ public class OverlayDesktopController extends UIController {
             @Override public void onResizeEnd() {
                 commitFloatingGeometry(item);
             }
+
+            @Override public void onDragStart() {
+                beginFloatingDrag(item);
+            }
+
+            @Override public void onDragMove(int dx, int dy) {
+                moveFloatingWidget(item, dx, dy);
+            }
+
+            @Override public void onDragEnd() {
+                endFloatingDrag(item);
+            }
         };
     }
 
-    /** 拖动只绑定在控制栏把手上：控制栏默认隐藏，长按才出现，避免误拖。 */
-    private void bindFloatingDrag(final FloatingWidgetView shell,
-                                  final DesktopItem item,
-                                  final WindowManager.LayoutParams wmParams,
-                                  final WindowManager windowManager,
-                                  final int areaWidth,
-                                  final int areaHeight) {
-        final float[] lastRaw = new float[2];
+    /* ------------------------------------------------------------------
+     * 悬浮窗拖动：控制栏把手与「长按后直接拖」共用一套起点坐标
+     * ------------------------------------------------------------------ */
+
+    private void beginFloatingDrag(DesktopItem item) {
+        WindowManager.LayoutParams lp = floatingParams.get(item.appWidgetId);
+        if(lp == null) return;
+
+        // 长按弹出的菜单是独立窗口，不会跟着组件走，一拖就必须先收起来，
+        // 否则松手后菜单停在旧位置，看起来像「菜单挂错了组件」。
+        dismissMenu();
+
+        floatingDragStarts.put(item.appWidgetId, new int[]{lp.x, lp.y});
+        FloatingWidgetView shell = floatingViews.get(item.appWidgetId);
+        if(shell != null) {
+            shell.suspendBarAutoHide();
+            shell.setAlpha(0.94f);
+        }
+    }
+
+    private void moveFloatingWidget(DesktopItem item, int dx, int dy) {
+        WindowManager.LayoutParams lp = floatingParams.get(item.appWidgetId);
+        int[] start = floatingDragStarts.get(item.appWidgetId);
+        if(lp == null || start == null) return;
+
+        lp.x = start[0] + dx;
+        lp.y = start[1] + dy;
+
+        FloatingWidgetView shell = floatingViews.get(item.appWidgetId);
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if(shell != null && windowManager != null) {
+            safeUpdateLayout(windowManager, shell, lp);
+        }
+    }
+
+    private void endFloatingDrag(DesktopItem item) {
+        floatingDragStarts.remove(item.appWidgetId);
+
+        FloatingWidgetView shell = floatingViews.get(item.appWidgetId);
+        WindowManager.LayoutParams lp = floatingParams.get(item.appWidgetId);
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+
+        if(shell == null || lp == null || windowManager == null) return;
+
+        shell.setAlpha(1f);
+        shell.resumeBarAutoHide();
+        snapFloatingWidget(shell, item, lp, windowManager,
+                Math.max(1, params.width), Math.max(1, params.height));
+    }
+
+    /** 控制栏把手拖动：与「长按后直接拖」共用同一套起点与结算逻辑。 */
+    private void bindFloatingDrag(final FloatingWidgetView shell, final DesktopItem item) {
+        final float[] downRaw = new float[2];
         final boolean[] moved = {false};
 
         shell.getDragHandle().setOnTouchListener((v, event) -> {
@@ -937,30 +1009,27 @@ public class OverlayDesktopController extends UIController {
 
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    lastRaw[0] = event.getRawX();
-                    lastRaw[1] = event.getRawY();
+                    downRaw[0] = event.getRawX();
+                    downRaw[1] = event.getRawY();
                     moved[0] = false;
-                    shell.suspendBarAutoHide();
-                    shell.setAlpha(0.92f);
+                    beginFloatingDrag(item);
                     return true;
                 case MotionEvent.ACTION_MOVE: {
-                    float dx = event.getRawX() - lastRaw[0];
-                    float dy = event.getRawY() - lastRaw[1];
-                    if(Math.abs(dx) + Math.abs(dy) > 2) moved[0] = true;
-                    wmParams.x += (int) dx;
-                    wmParams.y += (int) dy;
-                    lastRaw[0] = event.getRawX();
-                    lastRaw[1] = event.getRawY();
-                    try { windowManager.updateViewLayout(shell, wmParams); }
-                    catch (Exception ignored) {}
+                    int dx = Math.round(event.getRawX() - downRaw[0]);
+                    int dy = Math.round(event.getRawY() - downRaw[1]);
+                    if(!moved[0] && Math.hypot(dx, dy) > dp(2)) moved[0] = true;
+                    if(moved[0]) moveFloatingWidget(item, dx, dy);
                     return true;
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    shell.setAlpha(1f);
-                    shell.resumeBarAutoHide();
-                    if(moved[0]) snapFloatingWidget(shell, item, wmParams, windowManager,
-                            areaWidth, areaHeight);
+                    if(moved[0]) {
+                        endFloatingDrag(item);
+                    } else {
+                        floatingDragStarts.remove(item.appWidgetId);
+                        shell.setAlpha(1f);
+                        shell.resumeBarAutoHide();
+                    }
                     return true;
                 default:
                     return false;
@@ -1020,10 +1089,11 @@ public class OverlayDesktopController extends UIController {
                 Math.max(1, rows - item.spanY + 1));
 
         persistDesktop();
-        try { windowManager.updateViewLayout(shell, wmParams); } catch (Exception ignored) {}
+        safeUpdateLayout(windowManager, shell, wmParams);
         // 收起态不通知 provider 缩到 12dp，否则远程视图会按窄条重新排版
         if(!item.collapsed) {
-            updateWidgetSizePx(widgetViews.get(item.appWidgetId), wmParams.width, wmParams.height);
+            updateWidgetSizePx(widgetViews.get(item.appWidgetId), item.appWidgetId,
+                    wmParams.width, wmParams.height);
         }
     }
 
@@ -1076,8 +1146,10 @@ public class OverlayDesktopController extends UIController {
         item.floatWidthDp = Math.round(newWidth / density);
         item.floatHeightDp = Math.round(newHeight / density);
 
-        try { windowManager.updateViewLayout(shell, lp); } catch (Exception ignored) {}
-        updateWidgetSizePx(widgetViews.get(item.appWidgetId), newWidth, newHeight);
+        safeUpdateLayout(windowManager, shell, lp);
+        // 拖动过程中不通知 provider：每帧 updateAppWidgetSize 会逼宿主与 provider 反复重排
+        // RemoteViews，Firefox 这类组件在连续尺寸变化下会抛异常崩在宿主进程里。
+        // 松手后由 commitFloatingGeometry() 统一上报一次。
     }
 
     /** 松手结算：把像素尺寸回写成网格跨度与落位，下次按网格显示时保持一致。 */
@@ -1099,20 +1171,60 @@ public class OverlayDesktopController extends UIController {
         item.row = DesktopLayout.clampRow(lp.y - params.bottomMargin, areaHeight,
                 Math.max(1, rows - item.spanY + 1));
         persistDesktop();
+
+        // 缩放全程不碰 provider，松手才通知一次，避免 RemoteViews 连续重排
+        updateWidgetSizePx(widgetViews.get(item.appWidgetId), item.appWidgetId,
+                lp.width, lp.height);
     }
 
     /**
      * 用窗口真实像素尺寸通知 provider。这是解决「widget 内容与窗口之间大片空白」的关键：
      * 窗口高度 == provider 期望高度，内容铺满窗口，不再出现被整格拉伸的留白。
+     *
+     * <p>带两层保护：</p>
+     * <ul>
+     *   <li>尺寸小于 8dp 的变化直接跳过——拖边缘时每帧都在变，但 provider 没必要为此重排；</li>
+     *   <li>参数按 dp 计算并被 {@code max(1, ...)} 夹住，{@code updateAppWidgetSize}
+     *       收到 0 或负数会抛 {@link IllegalArgumentException}，在部分 ROM 上直接崩进程。</li>
+     * </ul>
      */
-    private void updateWidgetSizePx(AppWidgetHostView hostView, int widthPx, int heightPx) {
+    private void updateWidgetSizePx(AppWidgetHostView hostView, int appWidgetId,
+                                    int widthPx, int heightPx) {
         if(hostView == null || widthPx <= 0 || heightPx <= 0) return;
 
         float density = context.getResources().getDisplayMetrics().density;
-        int widthDp = WidgetSizeOption.pxToDp(widthPx, density);
-        int heightDp = WidgetSizeOption.pxToDp(heightPx, density);
+        int widthDp = Math.max(1, WidgetSizeOption.pxToDp(widthPx, density));
+        int heightDp = Math.max(1, WidgetSizeOption.pxToDp(heightPx, density));
+
+        int[] last = lastReportedSize.get(appWidgetId);
+        if(last != null && Math.abs(last[0] - widthDp) < 8 && Math.abs(last[1] - heightDp) < 8) {
+            return;
+        }
+        lastReportedSize.put(appWidgetId, new int[]{widthDp, heightDp});
+
         try {
             hostView.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp);
+        } catch (RuntimeException ignored) {}
+    }
+
+    /* ------------------------------------------------------------------
+     * WindowManager 安全封装：窗口可能已被系统回收（切后台、token 失效、ROM 清理），
+     * 任何一次 updateViewLayout / removeView 抛异常都不该让整个进程崩掉。
+     * ------------------------------------------------------------------ */
+
+    private void safeUpdateLayout(WindowManager windowManager, View view,
+                                  WindowManager.LayoutParams lp) {
+        if(windowManager == null || view == null || lp == null) return;
+        if(lp.width <= 0 || lp.height <= 0) return;
+        try {
+            windowManager.updateViewLayout(view, lp);
+        } catch (RuntimeException ignored) {}
+    }
+
+    private void safeRemoveView(WindowManager windowManager, View view) {
+        if(windowManager == null || view == null) return;
+        try {
+            windowManager.removeView(view);
         } catch (RuntimeException ignored) {}
     }
 
@@ -1136,9 +1248,10 @@ public class OverlayDesktopController extends UIController {
             DesktopItem item = desktop.findWidget(entry.getKey());
             if(onlyNonPinned && item != null && item.pinned) continue;
 
-            View view = floatingViews.get(entry.getKey());
+            FloatingWidgetView view = floatingViews.get(entry.getKey());
             if(view != null) {
-                try { windowManager.removeView(view); } catch (Exception ignored) {}
+                view.clearWidget();
+                safeRemoveView(windowManager, view);
             }
         }
 
@@ -1470,17 +1583,23 @@ public class OverlayDesktopController extends UIController {
 
     private void detachFloatingWidget(int appWidgetId) {
         floatingResizeStarts.remove(appWidgetId);
-        WindowManager.LayoutParams wmParams = floatingParams.remove(appWidgetId);
-        if(wmParams == null) return;
+        floatingDragStarts.remove(appWidgetId);
+        lastReportedSize.remove(appWidgetId);
 
-        View view = floatingViews.remove(appWidgetId);
-        if(view == null) view = widgetViews.get(appWidgetId);
-        if(view == null) return;
-        try {
-            WindowManager windowManager =
-                    (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-            if(windowManager != null) windowManager.removeView(view);
-        } catch (Exception ignored) {}
+        WindowManager.LayoutParams wmParams = floatingParams.remove(appWidgetId);
+        FloatingWidgetView shell = floatingViews.remove(appWidgetId);
+        if(wmParams == null && shell == null) return;
+
+        WindowManager windowManager =
+                (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+
+        if(shell != null) {
+            // 先把 widget 从外壳里摘出来再移除窗口：窗口没了还留着子 View，
+            // 会让下一次 createWidgetView() 拿到一个挂在「已脱离窗口」的父容器上的视图。
+            shell.clearWidget();
+            shell.setActions(null);
+            safeRemoveView(windowManager, shell);
+        }
     }
 
     private View createMenuItem(int titleRes, View.OnClickListener listener) {
@@ -1508,9 +1627,7 @@ public class OverlayDesktopController extends UIController {
         if(menuWindowView != null) {
             WindowManager windowManager =
                     (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-            if(windowManager != null) {
-                try { windowManager.removeView(menuWindowView); } catch (Exception ignored) {}
-            }
+            safeRemoveView(windowManager, menuWindowView);
             menuWindowView = null;
         }
     }
@@ -1617,12 +1734,28 @@ public class OverlayDesktopController extends UIController {
             U.showToastLong(context, R.string.tb_desktop_tutorial);
             pref.edit().putBoolean(PREF_DASHBOARD_TUTORIAL_SHOWN, true).apply();
         }
+
+        startForegroundWatch();
+    }
+
+    /**
+     * 桌面显示期间盯住前台 Activity：有人在小组件里点开链接、或从通知栏切走，
+     * 立刻把桌面收起来。数据源见 {@link ForegroundMonitor}（无障碍实时 + 使用情况轮询）。
+     */
+    private void startForegroundWatch() {
+        if(foregroundMonitor == null) foregroundMonitor = new ForegroundMonitor(context);
+        foregroundMonitor.start((packageName, className) -> hideDesktop());
+    }
+
+    private void stopForegroundWatch() {
+        if(foregroundMonitor != null) foregroundMonitor.stop();
     }
 
     private void hideDesktop() {
         if(root == null || !shown) return;
 
         shown = false;
+        stopForegroundWatch();
         dismissMenu();
         hideKeyboard();
         // 悬浮小部件是独立窗口，关闭桌面不销毁它们（用户显式停止悬浮才移除）
@@ -1679,6 +1812,7 @@ public class OverlayDesktopController extends UIController {
 
     @Override
     public void onDestroyHost(UIHost host) {
+        stopForegroundWatch();
         dismissMenu();
         detachAllFloatingWidgets();
 

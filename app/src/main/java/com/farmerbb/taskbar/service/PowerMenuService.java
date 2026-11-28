@@ -37,8 +37,32 @@ public class PowerMenuService extends AccessibilityService {
         }
     };
 
+    /**
+     * 只做一件事：把「前台窗口切换到哪个应用」转成一条包内广播。
+     *
+     * <p>叠加桌面需要知道用户是不是从小组件里点开了别的应用，好及时收起自己；
+     * 这件事只有无障碍能实时拿到。服务本身<b>不读取任何窗口内容</b>
+     * （{@code canRetrieveWindowContent="false"}），只取事件自带的包名/类名。</p>
+     */
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {}
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(event == null) return;
+        if(event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+
+        CharSequence packageName = event.getPackageName();
+        if(packageName == null) return;
+
+        Intent intent = new Intent(ACTION_FOREGROUND_PACKAGE);
+        intent.setPackage(getPackageName());
+        intent.putExtra(EXTRA_PACKAGE_NAME, packageName.toString());
+        if(event.getClassName() != null) {
+            intent.putExtra(EXTRA_CLASS_NAME, event.getClassName().toString());
+        }
+
+        try {
+            sendBroadcast(intent);
+        } catch (RuntimeException ignored) {}
+    }
 
     @Override
     public void onInterrupt() {}

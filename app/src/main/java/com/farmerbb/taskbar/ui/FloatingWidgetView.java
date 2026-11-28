@@ -43,9 +43,23 @@ import com.farmerbb.taskbar.R;
  *   <li>8 个边缘缩放热区，只在控制栏可见时启用，支持四边 + 四角拖动缩放。</li>
  * </ol>
  *
- * <p>长按检测放在 {@link #dispatchTouchEvent} 里「旁听」触摸流，不消费事件，
- * 所以 widget 内部的按钮、列表、滚动条全部正常工作。这也解决了某些 widget
- * （如健康使用手机）在子 View 消费触摸后长按监听收不到的问题。</p>
+ * <h3>手势归属（与桌面/Launcher3 一致）</h3>
+ *
+ * 早期版本只在 {@code dispatchTouchEvent} 里「旁听」触摸流而不消费事件，结果是
+ * <b>长按同时被 widget 自己响应</b>：Firefox 搜索组件长按会拉起浏览器、健康使用手机
+ * 长按会打开系统设置——而正常桌面上长按组件只会弹出宿主菜单。根因是事件一路下发到了
+ * {@code AppWidgetHostView}，WebView / Button 内部的长按识别照常触发。
+ *
+ * <p>现在的状态机：
+ * <ul>
+ *   <li>按下只记录起点并启动 {@link #LONG_PRESS_DELAY_MS} 计时（早于系统 500ms，
+ *       抢在 widget 内部长按识别之前）；</li>
+ *   <li>短按（计时未到就抬手）照常下发给 widget，点击、滚动、输入全部不受影响；</li>
+ *   <li>长按到点：立刻向子 View 派发 {@code ACTION_CANCEL}，让 widget 放弃这次手势，
+ *       然后接管后续事件（继续移动即拖动窗口，抬手即结束）；</li>
+ *   <li>任何一次都没有「靠子 View 消费 DOWN」来保证收到后续事件——展开态
+ *       {@code dispatchTouchEvent} 恒返回 true，否则点空白处会丢掉 UP。</li>
+ * </ul>
  */
 public final class FloatingWidgetView extends FrameLayout {
 
@@ -57,6 +71,12 @@ public final class FloatingWidgetView extends FrameLayout {
     /** 常显模式：不自动隐藏控制栏。 */
     public static final long BAR_STAY_VISIBLE = -1L;
 
+    /**
+     * 自定义长按时长。系统默认 500ms，这里提前 120ms 抢在 WebView / TextView 的
+     * 长按识别之前拿到手势，避免 widget 先弹自己的菜单。
+     */
+    public static final long LONG_PRESS_DELAY_MS = 380L;
+
     public interface Actions {
         void onLongPress();
         void onCollapseRequested();
@@ -66,6 +86,11 @@ public final class FloatingWidgetView extends FrameLayout {
         /** @param dx, dy 自按下起的总位移（px），由控制器按起始尺寸换算，避免累积误差。 */
         void onResizeMove(int direction, int dx, int dy);
         void onResizeEnd();
+        /** 长按后继续拖动：开始移动窗口。 */
+        void onDragStart();
+        /** @param dx, dy 自按下起的总位移（px）。 */
+        void onDragMove(int dx, int dy);
+        void onDragEnd();
     }
 
     private final FrameLayout content;
@@ -89,21 +114,24 @@ public final class FloatingWidgetView extends FrameLayout {
     private boolean resizing;
     private boolean collapsed;
     private boolean edgeOnLeft;
+
+    /** 长按计时是否在跑。 */
     private boolean longPressPending;
+    /** 长按已触发，后续事件归自己，不再下发给 widget。 */
+    private boolean consumingTouch;
+    /** 长按后已经进入拖动。 */
+    private boolean dragging;
+
     private long barTimeoutMs = 3000L;
 
     private float downRawX;
     private float downRawY;
-    private float resizeStartX;
-    private float resizeStartY;
+    private MotionEvent downEvent;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
         public void run() {
-            longPressPending = false;
-            if(collapsed) return;
-            showBar(barTimeoutMs);
-            if(actions != null) actions.onLongPress();
+            fireLongPress();
         }
     };
 
@@ -195,6 +223,10 @@ public final class FloatingWidgetView extends FrameLayout {
         this.actions = actions;
     }
 
+    public void setLabel(String label) {
+        if(title != null) title.setText(label == null ? "" : label);
+    }
+
     /** 把 widget 视图放进内容区；保留一个外层容器方便将来扩展。 */
     public void setWidget(View widget) {
         content.removeAllViews();
@@ -203,6 +235,11 @@ public final class FloatingWidgetView extends FrameLayout {
             content.addView(widget, new FrameLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
+    }
+
+    /** 把 widget 视图从窗口里摘出来（不销毁），供「停止悬浮」后交还给桌面。 */
+    public void clearWidget() {
+        content.removeAllViews();
     }
 
     /** 拖动/移动把手：控制栏左侧的握把区域。 */
@@ -269,8 +306,11 @@ public final class FloatingWidgetView extends FrameLayout {
         this.edgeOnLeft = edgeOnLeft;
 
         handler.removeCallbacks(hideBarRunnable);
+        cancelLongPressTimer();
         barVisible = false;
         resizing = false;
+        consumingTouch = false;
+        dragging = false;
         bar.setVisibility(GONE);
         setResizeZonesVisible(false);
 
@@ -304,18 +344,51 @@ public final class FloatingWidgetView extends FrameLayout {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                if(!barVisible || !isInResizeZone(ev.getX(), ev.getY())) {
-                    downRawX = ev.getRawX();
-                    downRawY = ev.getRawY();
-                    if(!collapsed) {
-                        longPressPending = true;
-                        handler.postDelayed(longPressRunnable,
-                                ViewConfiguration.getLongPressTimeout());
-                    }
-                }
-                break;
+        final int action = ev.getActionMasked();
+
+        if(action == MotionEvent.ACTION_DOWN) {
+            resetTouchState(ev);
+        } else if(consumingTouch) {
+            // 长按已经接管：widget 不再收到任何后续事件
+            handleConsuming(ev, action);
+            return true;
+        } else {
+            handlePassThrough(ev, action);
+        }
+
+        super.dispatchTouchEvent(ev);
+
+        // 必须无条件兜住手势。widget 的根 View 未必消费 DOWN，收起态的箭头也不消费，
+        // 一旦这里返回 false，WindowManager 就不再派发 MOVE/UP：
+        // 展开态表现为「手已经抬走了却突然弹出控制栏」，收起态表现为「点胶囊没反应」。
+        return true;
+    }
+
+    private void resetTouchState(MotionEvent ev) {
+        longPressPending = false;
+        consumingTouch = false;
+        dragging = false;
+        handler.removeCallbacks(longPressRunnable);
+
+        recycleDownEvent();
+        downEvent = MotionEvent.obtain(ev);
+
+        downRawX = ev.getRawX();
+        downRawY = ev.getRawY();
+
+        if(collapsed) return;
+        // 控制栏已显示且正好按在缩放热区上：这次手势属于缩放，不抢长按
+        if(barVisible && isInResizeZone(ev.getX(), ev.getY())) return;
+        // 控制栏本身（把手、按钮）由子 View 处理，不再叠一层长按
+        if(barVisible && isInside(bar, ev.getX(), ev.getY())) return;
+
+        longPressPending = true;
+        handler.postDelayed(longPressRunnable, LONG_PRESS_DELAY_MS);
+    }
+
+    /** 长按未触发时的透传路径：移动超过阈值就作废长按，抬手则视为一次内容点击。 */
+    private void handlePassThrough(MotionEvent ev, int action) {
+        switch(action) {
             case MotionEvent.ACTION_MOVE:
                 if(longPressPending) {
                     float dx = ev.getRawX() - downRawX;
@@ -326,11 +399,78 @@ public final class FloatingWidgetView extends FrameLayout {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 cancelLongPressTimer();
+                recycleDownEvent();
                 break;
             default:
                 break;
         }
-        return super.dispatchTouchEvent(ev);
+    }
+
+    /** 长按已触发后的接管路径：继续移动=拖动窗口，抬手=结算。 */
+    private void handleConsuming(MotionEvent ev, int action) {
+        switch(action) {
+            case MotionEvent.ACTION_MOVE: {
+                int dx = Math.round(ev.getRawX() - downRawX);
+                int dy = Math.round(ev.getRawY() - downRawY);
+                if(!dragging && Math.hypot(dx, dy) > touchSlop) {
+                    dragging = true;
+                    if(actions != null) actions.onDragStart();
+                }
+                if(dragging && actions != null) actions.onDragMove(dx, dy);
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                consumingTouch = false;
+                if(dragging) {
+                    dragging = false;
+                    if(actions != null) actions.onDragEnd();
+                }
+                recycleDownEvent();
+                scheduleBarHide();
+                break;
+            default:
+                break;
+        }
+    }
+
+    /**
+     * 长按到点：先给子 View 派发 {@code ACTION_CANCEL}，再接管。
+     *
+     * <p>这一步是「长按不再触发组件自身动作」的关键——WebView / Button / EditText
+     * 收到 CANCEL 会立刻放弃正在识别的手势，不会在稍后弹出自己的上下文菜单。</p>
+     */
+    private void fireLongPress() {
+        if(!longPressPending) return;
+        longPressPending = false;
+        if(collapsed) return;
+
+        consumingTouch = true;
+        dragging = false;
+        sendCancelToChildren();
+
+        showBar(barTimeoutMs);
+        if(actions != null) actions.onLongPress();
+    }
+
+    private void sendCancelToChildren() {
+        if(downEvent == null) return;
+        MotionEvent cancel = MotionEvent.obtain(downEvent);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            super.dispatchTouchEvent(cancel);
+        } catch (RuntimeException ignored) {
+            // 子 View 正在被替换（widget 刷新）时可能抛，取消手势失败不影响宿主菜单
+        } finally {
+            cancel.recycle();
+        }
+    }
+
+    private void recycleDownEvent() {
+        if(downEvent != null) {
+            downEvent.recycle();
+            downEvent = null;
+        }
     }
 
     private void cancelLongPressTimer() {
@@ -338,13 +478,16 @@ public final class FloatingWidgetView extends FrameLayout {
         handler.removeCallbacks(longPressRunnable);
     }
 
+    private boolean isInside(View view, float x, float y) {
+        return view != null
+                && view.getVisibility() == VISIBLE
+                && x >= view.getLeft() && x <= view.getRight()
+                && y >= view.getTop() && y <= view.getBottom();
+    }
+
     private boolean isInResizeZone(float x, float y) {
         for(View zone : resizeZones) {
-            if(zone.getVisibility() != VISIBLE) continue;
-            if(x >= zone.getLeft() && x <= zone.getRight()
-                    && y >= zone.getTop() && y <= zone.getBottom()) {
-                return true;
-            }
+            if(isInside(zone, x, y)) return true;
         }
         return false;
     }
@@ -363,15 +506,14 @@ public final class FloatingWidgetView extends FrameLayout {
                 case MotionEvent.ACTION_DOWN:
                     cancelLongPressTimer();
                     resizing = true;
-                    resizeStartX = event.getRawX();
-                    resizeStartY = event.getRawY();
                     if(actions != null) actions.onResizeStart(direction);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if(actions != null) {
+                        // 位移由控制器按「按下时的窗口矩形」换算，逐帧累积不会漂移
                         actions.onResizeMove(direction,
-                                Math.round(event.getRawX() - resizeStartX),
-                                Math.round(event.getRawY() - resizeStartY));
+                                Math.round(event.getRawX() - downRawX),
+                                Math.round(event.getRawY() - downRawY));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:

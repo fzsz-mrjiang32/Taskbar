@@ -258,8 +258,8 @@
     <string name="tb_tools">Tools</string>
 
     <string name="tb_enable_accessibility">@string/tb_accessibility_service_description</string>
-    <string name="tb_accessibility_service_summary">Allows Taskbar to perform button press actions</string>
-    <string name="tb_accessibility_service_description">Taskbar needs to be activated as an accessibility service in order to perform button press actions such as back, home, recents, and power, as well as displaying the notification tray.\n\nThis permission is used only to perform button press actions, and for no other purpose.</string>
+    <string name="tb_accessibility_service_summary">Lets Taskbar perform navigation actions and detect app switches for the overlay desktop</string>
+    <string name="tb_accessibility_service_description">Taskbar needs to be activated as an accessibility service in order to perform button press actions such as back, home, recents, and power, as well as displaying the notification tray.\n\nIt also reports the package name of the app that comes to the foreground, so the overlay desktop can close itself when you open something from a widget. Window content is never read.</string>
     
     <string name="tb_pref_title_force_new_window">Always open apps in new windows</string>
     <string name="tb_pref_description_force_new_window">Forces an app to open a new window every time it is selected from the start menu or recent apps (if an app allows multiple windows)</string>
@@ -574,4 +574,31 @@
     <string name="tb_override_freeform_unsupported_description">This version of Android does not support freeform mode on displays that do not set their default windowing mode to freeform (such as the built-in device display).\n\nIf you believe this is in error, toggle this setting on to force-enable the \'Freeform mode\" settings page.</string>
 
     <string name="tb_shizuku_successful">Successfully enabled additional settings via Shizuku</string>
+
+    <!-- Overlay desktop: power & permission entries -->
+    <string name="tb_pref_category_permissions">Power &amp; permissions</string>
+    <string name="tb_pref_accessibility_keepalive">Accessibility service (keep alive)</string>
+    <string name="tb_pref_accessibility_keepalive_summary">Raises process priority so the overlay desktop is less likely to be killed, and reports app switches so the desktop collapses when an app opens. Window content is never read.</string>
+    <string name="tb_pref_usage_access">Usage access</string>
+    <string name="tb_pref_usage_access_summary">Fallback for detecting app switches when the accessibility service is off. Shizuku can grant it in one tap.</string>
+    <string name="tb_pref_shizuku">Shizuku privileges</string>
+    <string name="tb_pref_shizuku_summary">Grant overlay, usage access and background-run permissions through Shizuku without leaving the app.</string>
+    <string name="tb_accessibility_on">Enabled — overlay desktop is protected</string>
+    <string name="tb_accessibility_off">Disabled — tap to open accessibility settings</string>
+    <string name="tb_usage_access_on">Granted</string>
+    <string name="tb_usage_access_off">Not granted — tap to authorize</string>
+    <string name="tb_shizuku_missing">Shizuku is not installed</string>
+    <string name="tb_shizuku_not_running">Shizuku is installed but not running</string>
+    <string name="tb_shizuku_no_permission">Tap to grant Shizuku access</string>
+    <string name="tb_shizuku_ready">Authorized — tap to apply permissions</string>
+    <string name="tb_shizuku_denied">Shizuku access was denied</string>
+    <string name="tb_shizuku_result">Overlay: %1$s · Usage access: %2$s · Background run: %3$s</string>
+    <string name="tb_shizuku_value_ok">ok</string>
+    <string name="tb_shizuku_value_fail">failed</string>
+    <string name="tb_pref_crash_log">Recent crash log</string>
+    <string name="tb_pref_crash_log_summary">Last uncaught exception recorded by the Taskbar process. Copy it when reporting a problem.</string>
+    <string name="tb_crash_log_empty">No crash has been recorded</string>
+    <string name="tb_crash_log_copy">Copy</string>
+    <string name="tb_crash_log_clear">Clear</string>
+    <string name="tb_crash_log_copied">Crash log copied</string>
 </resources>

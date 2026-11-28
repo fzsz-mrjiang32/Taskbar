@@ -258,8 +258,8 @@
     <string name="tb_tools">工具</string>
 
     <string name="tb_enable_accessibility">必须启用 任务栏 的无障碍服务才能执行这个操作</string>
-    <string name="tb_accessibility_service_summary">允许 任务栏 显示设备的电源菜单并执行导航栏按钮操作。</string>
-    <string name="tb_accessibility_service_description">允许 任务栏 显示设备的电源菜单并执行导航栏按钮操作。\n\n(此服务不用于任何其他用途)</string>
+    <string name="tb_accessibility_service_summary">允许 任务栏 执行导航栏/电源操作，并检测应用切换以自动收起叠加桌面。</string>
+    <string name="tb_accessibility_service_description">允许 任务栏 执行返回、主屏幕、最近任务、电源等操作，以及显示通知栏。\n\n同时会上报切到前台的应用包名，用于在你从小组件里打开应用时自动收起叠加桌面。不会读取任何窗口内容。</string>
     
     <string name="tb_pref_title_force_new_window">始终在新窗口打开应用</string>
     <string name="tb_pref_description_force_new_window">每次从开始菜单或者最近应用中选择时强制应用打开新窗口 (如果应用允许多窗口)</string>
@@ -574,4 +574,31 @@
     <string name="tb_override_freeform_unsupported_description">This version of Android does not support freeform mode on displays that do not set their default windowing mode to freeform (such as the built-in device display).\n\nIf you believe this is in error, toggle this setting on to force-enable the \'Freeform mode\" settings page.</string>
 
     <string name="tb_shizuku_successful">Successfully enabled additional settings via Shizuku</string>
+
+    <!-- 叠加桌面：省电与权限 -->
+    <string name="tb_pref_category_permissions">省电与权限</string>
+    <string name="tb_pref_accessibility_keepalive">无障碍服务（保活）</string>
+    <string name="tb_pref_accessibility_keepalive_summary">提升进程优先级，叠加桌面不容易被系统清理；同时在应用切换时上报前台窗口，让桌面自动收起。不读取任何窗口内容。</string>
+    <string name="tb_pref_usage_access">使用情况访问</string>
+    <string name="tb_pref_usage_access_summary">未开启无障碍时，用它来感知应用切换。可用 Shizuku 一键授予。</string>
+    <string name="tb_pref_shizuku">Shizuku 授权</string>
+    <string name="tb_pref_shizuku_summary">通过 Shizuku 一次性授予「悬浮窗」「使用情况访问」「后台运行」，不用来回跳系统设置。</string>
+    <string name="tb_accessibility_on">已开启 — 叠加桌面已受保护</string>
+    <string name="tb_accessibility_off">未开启 — 点击前往无障碍设置</string>
+    <string name="tb_usage_access_on">已授权</string>
+    <string name="tb_usage_access_off">未授权 — 点击去授权</string>
+    <string name="tb_shizuku_missing">未安装 Shizuku</string>
+    <string name="tb_shizuku_not_running">已安装 Shizuku，但服务未运行</string>
+    <string name="tb_shizuku_no_permission">点击授予 Shizuku 权限</string>
+    <string name="tb_shizuku_ready">已授权 — 点击应用权限</string>
+    <string name="tb_shizuku_denied">Shizuku 授权被拒绝</string>
+    <string name="tb_shizuku_result">悬浮窗：%1$s · 使用情况访问：%2$s · 后台运行：%3$s</string>
+    <string name="tb_shizuku_value_ok">成功</string>
+    <string name="tb_shizuku_value_fail">失败</string>
+    <string name="tb_pref_crash_log">最近的崩溃日志</string>
+    <string name="tb_pref_crash_log_summary">任务栏进程最近一次未捕获异常。遇到崩溃时复制这里的内容反馈。</string>
+    <string name="tb_crash_log_empty">还没有崩溃记录</string>
+    <string name="tb_crash_log_copy">复制</string>
+    <string name="tb_crash_log_clear">清空</string>
+    <string name="tb_crash_log_copied">崩溃日志已复制</string>
 </resources>

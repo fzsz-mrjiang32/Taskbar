@@ -22,10 +22,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
 import android.preference.ListPreference;
@@ -38,6 +41,7 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.farmerbb.taskbar.BuildConfig;
 import com.farmerbb.taskbar.R;
@@ -45,7 +49,10 @@ import com.farmerbb.taskbar.activity.KeyboardShortcutActivityLockDevice;
 import com.farmerbb.taskbar.activity.NavigationBarButtonsActivity;
 import com.farmerbb.taskbar.activity.HomeActivity;
 import com.farmerbb.taskbar.activity.KeyboardShortcutActivity;
+import com.farmerbb.taskbar.util.CrashLogger;
 import com.farmerbb.taskbar.util.DependencyUtils;
+import com.farmerbb.taskbar.util.ForegroundMonitor;
+import com.farmerbb.taskbar.util.ShizukuHelper;
 import com.farmerbb.taskbar.util.U;
 
 import static com.farmerbb.taskbar.util.Constants.*;
@@ -105,6 +112,10 @@ public class AdvancedFragment extends SettingsFragment {
             getPreferenceScreen().removePreference(findPreference(PREF_KEYBOARD_SHORTCUT));
             getPreferenceScreen().removePreference(findPreference(PREF_NAVIGATION_BAR_BUTTONS));
             getPreferenceScreen().removePreference(findPreference(PREF_MANAGE_APP_DATA));
+            getPreferenceScreen().removePreference(findPreference(PREF_ACCESSIBILITY_KEEPALIVE));
+            getPreferenceScreen().removePreference(findPreference(PREF_USAGE_ACCESS));
+            getPreferenceScreen().removePreference(findPreference(PREF_SHIZUKU_PRIVILEGES));
+            getPreferenceScreen().removePreference(findPreference(PREF_CRASH_LOG));
 
             findPreference(PREF_CLEAR_PINNED_APPS).setOnPreferenceClickListener(this);
         } else {
@@ -112,6 +123,10 @@ public class AdvancedFragment extends SettingsFragment {
             findPreference(PREF_LAUNCHER).setOnPreferenceClickListener(this);
             findPreference(PREF_NAVIGATION_BAR_BUTTONS).setOnPreferenceClickListener(this);
             findPreference(PREF_MANAGE_APP_DATA).setOnPreferenceClickListener(this);
+            findPreference(PREF_ACCESSIBILITY_KEEPALIVE).setOnPreferenceClickListener(this);
+            findPreference(PREF_USAGE_ACCESS).setOnPreferenceClickListener(this);
+            findPreference(PREF_SHIZUKU_PRIVILEGES).setOnPreferenceClickListener(this);
+            findPreference(PREF_CRASH_LOG).setOnPreferenceClickListener(this);
 
             if(!U.isChromeOs(getActivity()))
                 findPreference(PREF_KEYBOARD_SHORTCUT).setOnPreferenceClickListener(this);
@@ -167,6 +182,7 @@ public class AdvancedFragment extends SettingsFragment {
         }
 
         updateDashboardGridSize(false);
+        refreshPermissionSummaries();
     }
 
     @Override
@@ -332,9 +348,162 @@ public class AdvancedFragment extends SettingsFragment {
             case PREF_MANAGE_APP_DATA:
                 navigateTo(new ManageAppDataFragment());
                 break;
+            case PREF_ACCESSIBILITY_KEEPALIVE:
+                openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                break;
+            case PREF_USAGE_ACCESS:
+                openSystemSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                break;
+            case PREF_SHIZUKU_PRIVILEGES:
+                applyShizukuPrivileges();
+                break;
+            case PREF_CRASH_LOG:
+                showCrashLog();
+                break;
         }
 
         return super.onPreferenceClick(p);
+    }
+
+    private void openSystemSettings(String action) {
+        try {
+            startActivity(new Intent(action));
+        } catch (ActivityNotFoundException e) {
+            U.showToast(getActivity(), R.string.tb_lock_device_not_supported);
+        }
+    }
+
+    /**
+     * 用 Shizuku 一次性把「悬浮窗 / 使用情况访问 / 后台运行」三项 appops 打开。
+     *
+     * <p>走的是 Shizuku 的 shell 身份，所以不需要用户逐个跳系统设置；没装 Shizuku 的
+     * 用户照旧走上面两个入口手动开，功能只是少了一键授权，不会缺失。</p>
+     */
+    private void applyShizukuPrivileges() {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        if(!ShizukuHelper.isInstalled(activity)) {
+            U.showToast(activity, R.string.tb_shizuku_missing);
+            return;
+        }
+
+        if(!ShizukuHelper.isAvailable()) {
+            U.showToast(activity, R.string.tb_shizuku_not_running);
+            return;
+        }
+
+        ShizukuHelper.requestPermission(() -> {
+            Activity current = getActivity();
+            if(current == null) return;
+
+            if(!ShizukuHelper.hasPermission()) {
+                U.showToast(current, R.string.tb_shizuku_denied);
+                refreshPermissionSummaries();
+                return;
+            }
+
+            // appops 走 binder + shell，放到工作线程，避免主线程抖动
+            new Thread(() -> {
+                final boolean overlay = ShizukuHelper.grantOverlay();
+                final boolean usage = ShizukuHelper.grantUsageStats();
+                final boolean background = ShizukuHelper.allowBackgroundRun();
+
+                U.newHandler().post(() -> {
+                    Activity ui = getActivity();
+                    if(ui == null) return;
+
+                    U.showToast(ui, ui.getString(R.string.tb_shizuku_result,
+                            ui.getString(overlay
+                                    ? R.string.tb_shizuku_value_ok : R.string.tb_shizuku_value_fail),
+                            ui.getString(usage
+                                    ? R.string.tb_shizuku_value_ok : R.string.tb_shizuku_value_fail),
+                            ui.getString(background
+                                    ? R.string.tb_shizuku_value_ok : R.string.tb_shizuku_value_fail)),
+                            android.widget.Toast.LENGTH_LONG);
+
+                    refreshPermissionSummaries();
+                });
+            }).start();
+        });
+    }
+
+    /** 把最近一次崩溃完整展示出来，可一键复制——用户反馈时不需要会 adb。 */
+    @SuppressLint("SetTextI18n")
+    private void showCrashLog() {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        final String log = CrashLogger.latest(activity);
+        if(log == null || log.isEmpty()) {
+            U.showToast(activity, R.string.tb_crash_log_empty);
+            return;
+        }
+
+        TextView content = new TextView(activity);
+        content.setText(log);
+        content.setTextSize(11);
+        content.setTextIsSelectable(true);
+        int padding = Math.round(16 * activity.getResources().getDisplayMetrics().density);
+        content.setPadding(padding, padding, padding, padding);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(content);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.tb_pref_crash_log)
+                .setView(scroll)
+                .setPositiveButton(R.string.tb_crash_log_copy, (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager)
+                            activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if(clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("taskbar-crash", log));
+                        Activity current = getActivity();
+                        if(current != null) U.showToast(current, R.string.tb_crash_log_copied);
+                    }
+                })
+                .setNeutralButton(R.string.tb_crash_log_clear, (dialog, which) -> {
+                    CrashLogger.clear(activity);
+                    Activity current = getActivity();
+                    if(current != null) U.showToast(current, R.string.tb_crash_log_empty);
+                })
+                .setNegativeButton(R.string.tb_action_cancel, null)
+                .show();
+    }
+
+    private void refreshPermissionSummaries() {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        Preference accessibility = findPreference(PREF_ACCESSIBILITY_KEEPALIVE);
+        if(accessibility != null) {
+            accessibility.setSummary(U.isAccessibilityServiceEnabled(activity)
+                    ? R.string.tb_accessibility_on : R.string.tb_accessibility_off);
+        }
+
+        Preference usage = findPreference(PREF_USAGE_ACCESS);
+        if(usage != null) {
+            usage.setSummary(ForegroundMonitor.hasUsageAccess(activity)
+                    ? R.string.tb_usage_access_on : R.string.tb_usage_access_off);
+        }
+
+        Preference shizuku = findPreference(PREF_SHIZUKU_PRIVILEGES);
+        if(shizuku != null) {
+            switch(ShizukuHelper.describeState(activity)) {
+                case "not_installed":
+                    shizuku.setSummary(R.string.tb_shizuku_missing);
+                    break;
+                case "not_running":
+                    shizuku.setSummary(R.string.tb_shizuku_not_running);
+                    break;
+                case "no_permission":
+                    shizuku.setSummary(R.string.tb_shizuku_no_permission);
+                    break;
+                default:
+                    shizuku.setSummary(R.string.tb_shizuku_ready);
+                    break;
+            }
+        }
     }
 
     private void updateDashboardGridSize(boolean restartTaskbar) {

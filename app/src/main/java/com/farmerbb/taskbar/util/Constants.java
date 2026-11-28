@@ -34,6 +34,8 @@ public class Constants {
     public static final String ACTION_FINISH_DIM_SCREEN_ACTIVITY = "org.mrjiang32.farmerbb.taskbar.FINISH_DIM_SCREEN_ACTIVITY";
     public static final String ACTION_FINISH_FREEFORM_ACTIVITY = "org.mrjiang32.farmerbb.taskbar.FINISH_FREEFORM_ACTIVITY";
     public static final String ACTION_FORCE_TASKBAR_RESTART = "org.mrjiang32.farmerbb.taskbar.FORCE_TASKBAR_RESTART";
+    /** 无障碍服务上报的前台窗口变化，供叠加桌面判断「是否该收起了」。 */
+    public static final String ACTION_FOREGROUND_PACKAGE = "org.mrjiang32.farmerbb.taskbar.FOREGROUND_PACKAGE";
     public static final String ACTION_FREEFORM_PREF_CHANGED = "org.mrjiang32.farmerbb.taskbar.FREEFORM_PREF_CHANGED";
     public static final String ACTION_HIDE_CONTEXT_MENU = "org.mrjiang32.farmerbb.taskbar.HIDE_CONTEXT_MENU";
     public static final String ACTION_HIDE_DASHBOARD = "org.mrjiang32.farmerbb.taskbar.HIDE_DASHBOARD";
@@ -123,6 +125,10 @@ public class Constants {
     public static final String PREF_DESKTOP_BACKGROUND = "desktop_background";
     public static final String PREF_DESKTOP_CLOCK = "desktop_clock";
     public static final String PREF_DESKTOP_WIDGET_BAR_TIMEOUT = "desktop_widget_bar_timeout";
+    public static final String PREF_ACCESSIBILITY_KEEPALIVE = "accessibility_keepalive";
+    public static final String PREF_SHIZUKU_PRIVILEGES = "shizuku_privileges";
+    public static final String PREF_USAGE_ACCESS = "usage_access";
+    public static final String PREF_CRASH_LOG = "crash_log";
     public static final String PREF_DESKTOP_DRAWER_MODE = "desktop_drawer_mode";
     public static final String PREF_DESKTOP_ITEMS = "desktop_items";
     public static final String PREF_DESKTOP_WIDGET_HOST_ID = "desktop_widget_host_id";
@@ -301,6 +307,7 @@ public class Constants {
     public static final String EXTRA_COUNT = "count";
     public static final String EXTRA_IS_LAUNCHING_SHORTCUT = "is_launching_shortcut";
     public static final String EXTRA_PACKAGE_NAME = "package_name";
+    public static final String EXTRA_CLASS_NAME = "class_name";
     public static final String EXTRA_START_SERVICES = "start_services";
     public static final String EXTRA_USER_ID = "user_id";
     public static final String EXTRA_WINDOW_SIZE = "window_size";

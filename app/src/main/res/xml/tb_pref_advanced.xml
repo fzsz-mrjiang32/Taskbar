@@ -74,6 +74,31 @@
         android:title="@string/tb_dashboard_reset"
         android:summary="@string/tb_dashboard_reset_description" />
 
+    <PreferenceCategory
+        android:key="power_and_permissions"
+        android:title="@string/tb_pref_category_permissions">
+
+        <Preference
+            android:key="accessibility_keepalive"
+            android:title="@string/tb_pref_accessibility_keepalive"
+            android:summary="@string/tb_pref_accessibility_keepalive_summary" />
+
+        <Preference
+            android:key="usage_access"
+            android:title="@string/tb_pref_usage_access"
+            android:summary="@string/tb_pref_usage_access_summary" />
+
+        <Preference
+            android:key="shizuku_privileges"
+            android:title="@string/tb_pref_shizuku"
+            android:summary="@string/tb_pref_shizuku_summary" />
+
+        <Preference
+            android:key="crash_log"
+            android:title="@string/tb_pref_crash_log"
+            android:summary="@string/tb_pref_crash_log_summary" />
+    </PreferenceCategory>
+
     <Preference
         android:key="navigation_bar_buttons"
         android:title="@string/tb_navigation_bar_buttons"

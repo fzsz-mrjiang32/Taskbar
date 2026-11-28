@@ -26,6 +26,25 @@ provider authorities. The launcher label carries a `(MrJiang32)` suffix. The Jav
 unchanged because it is internal to the build. The original support-library package
 `com.farmerbb.taskbar.support` is still referenced as an external companion app.
 
+### Floating widget gestures and process survival
+
+Long pressing a floating widget no longer reaches the hosted widget: the shell runs its own
+380ms timer, cancels the child gesture when it fires, and then consumes the rest (drag to move,
+release to settle). Short taps, scrolling and typing still work as before, and windows can now
+be dragged straight from a long press instead of hunting for the handle.
+
+Resizing no longer tells the provider the new size on every frame. Size is reported once on
+release, skipped when the change is under 8dp, and clamped so a provider never receives a
+zero or negative size — the previous behaviour kept re-inflating RemoteViews and could take
+the process down with heavyweight providers. Window operations are wrapped, floating window
+geometry is clamped to the display, and crash logs can be copied from advanced settings.
+
+The overlay desktop now collapses itself when another app comes to the foreground, using the
+accessibility service when it is on and usage-stats polling otherwise. The accessibility
+service config was missing its event types entirely, so it never received anything; it now
+subscribes to window state changes only and never reads window content. Shizuku users can
+grant overlay, usage access and background-run permissions in one tap from advanced settings.
+
 ### New overlay desktop
 
 The widget dashboard has been replaced by an overlay desktop, modelled after open source

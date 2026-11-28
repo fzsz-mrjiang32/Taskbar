@@ -22,6 +22,7 @@ import android.os.IBinder;
 import android.view.View;
 import android.view.WindowManager;
 
+import com.farmerbb.taskbar.util.CrashLogger;
 import com.farmerbb.taskbar.util.U;
 
 public abstract class UIHostService extends Service implements UIHost {
@@ -43,6 +44,9 @@ public abstract class UIHostService extends Service implements UIHost {
     @Override
     public void onCreate() {
         super.onCreate();
+
+        // 常驻服务崩了没人看得到堆栈，先在进程级挂取证；library 构建会影响宿主，跳过
+        if(!U.isLibrary(this)) CrashLogger.install(this);
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         configString = U.getConfigString(this);
