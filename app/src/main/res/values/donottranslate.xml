@@ -122,6 +122,8 @@
         <item>light</item>
         <item>transparent</item>
         <item>blur</item>
+        <item>image</item>
+        <item>video</item>
     </string-array>
 
 </resources>

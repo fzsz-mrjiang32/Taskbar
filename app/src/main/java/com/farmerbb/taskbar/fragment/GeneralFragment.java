@@ -28,6 +28,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.farmerbb.taskbar.R;
 import com.farmerbb.taskbar.activity.SelectAppActivity;
 import com.farmerbb.taskbar.util.Blacklist;
+import com.farmerbb.taskbar.util.CrashLogDialog;
 import com.farmerbb.taskbar.util.TopApps;
 import com.farmerbb.taskbar.util.U;
 
@@ -42,6 +43,8 @@ public class GeneralFragment extends SettingsFragment {
 
         // Set OnClickListeners for certain preferences
         findPreference(PREF_BLACKLIST).setOnPreferenceClickListener(this);
+        Preference crashReport = findPreference(PREF_CRASH_REPORT);
+        if(crashReport != null) crashReport.setOnPreferenceClickListener(this);
 
         if(U.isLibrary(getActivity()) || U.isAndroidTV(getActivity())) {
             getPreferenceScreen().removePreference(findPreference(PREF_NOTIFICATION_SETTINGS));
@@ -95,6 +98,12 @@ public class GeneralFragment extends SettingsFragment {
         if(blacklistPref != null) {
             blacklistPref.setSummary(summary);
         }
+
+        // 每次回到设置页都重算：进程崩溃重启后文件已经变了，不能用缓存的结果
+        Preference crashReport = findPreference(PREF_CRASH_REPORT);
+        if(crashReport != null) {
+            crashReport.setSummary(CrashLogDialog.summary(getActivity()));
+        }
     }
 
     @TargetApi(Build.VERSION_CODES.O)
@@ -104,6 +113,9 @@ public class GeneralFragment extends SettingsFragment {
             case PREF_BLACKLIST:
                 Intent intent = U.getThemedIntent(getActivity(), SelectAppActivity.class);
                 startActivity(intent);
+                break;
+            case PREF_CRASH_REPORT:
+                CrashLogDialog.show(getActivity());
                 break;
             case PREF_NOTIFICATION_SETTINGS:
                 Intent intent2 = new Intent();

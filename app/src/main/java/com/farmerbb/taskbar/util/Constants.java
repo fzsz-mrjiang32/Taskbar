@@ -123,12 +123,21 @@ public class Constants {
     public static final String PREF_DASHBOARD_WIDTH = "dashboard_width";
     public static final String PREF_DESKTOP_DOCK_APPS = "desktop_dock_apps";
     public static final String PREF_DESKTOP_BACKGROUND = "desktop_background";
+    public static final String PREF_DESKTOP_BACKGROUND_URI = "desktop_background_uri";
+    public static final String PREF_DESKTOP_BACKGROUND_FILE = "desktop_background_file";
     public static final String PREF_DESKTOP_CLOCK = "desktop_clock";
     public static final String PREF_DESKTOP_WIDGET_BAR_TIMEOUT = "desktop_widget_bar_timeout";
     public static final String PREF_ACCESSIBILITY_KEEPALIVE = "accessibility_keepalive";
     public static final String PREF_SHIZUKU_PRIVILEGES = "shizuku_privileges";
     public static final String PREF_USAGE_ACCESS = "usage_access";
     public static final String PREF_CRASH_LOG = "crash_log";
+    public static final String PREF_CRASH_REPORT = "crash_report";
+
+    /** 叠加桌面自定义窗口（dp）：宽/高为 0 表示铺满，x/y 为 -1 表示沿用默认位置。 */
+    public static final String PREF_DESKTOP_WINDOW_WIDTH = "desktop_window_width";
+    public static final String PREF_DESKTOP_WINDOW_HEIGHT = "desktop_window_height";
+    public static final String PREF_DESKTOP_WINDOW_X = "desktop_window_x";
+    public static final String PREF_DESKTOP_WINDOW_Y = "desktop_window_y";
     public static final String PREF_DESKTOP_DRAWER_MODE = "desktop_drawer_mode";
     public static final String PREF_DESKTOP_ITEMS = "desktop_items";
     public static final String PREF_DESKTOP_WIDGET_HOST_ID = "desktop_widget_host_id";

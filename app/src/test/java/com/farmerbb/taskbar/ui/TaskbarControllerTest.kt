@@ -45,6 +45,7 @@ import com.farmerbb.taskbar.util.Constants.POSITION_TOP_VERTICAL_RIGHT
 import com.farmerbb.taskbar.util.Constants.PREF_BUTTON_BACK
 import com.farmerbb.taskbar.util.Constants.PREF_BUTTON_HOME
 import com.farmerbb.taskbar.util.Constants.PREF_BUTTON_RECENTS
+import com.farmerbb.taskbar.util.Constants.PREF_COLLAPSED
 import com.farmerbb.taskbar.util.Constants.PREF_DASHBOARD
 import com.farmerbb.taskbar.util.Constants.PREF_HIDE_FOREGROUND
 import com.farmerbb.taskbar.util.Constants.PREF_RECENTS_AMOUNT
@@ -54,6 +55,7 @@ import com.farmerbb.taskbar.util.Constants.PREF_RECENTS_AMOUNT_SHOW_ALL
 import com.farmerbb.taskbar.util.Constants.PREF_START_BUTTON_IMAGE
 import com.farmerbb.taskbar.util.Constants.PREF_START_BUTTON_IMAGE_APP_LOGO
 import com.farmerbb.taskbar.util.Constants.PREF_START_BUTTON_IMAGE_CUSTOM
+import com.farmerbb.taskbar.util.Constants.PREF_TASKBAR_ACTIVE
 import com.farmerbb.taskbar.util.Constants.PREF_START_BUTTON_IMAGE_DEFAULT
 import com.farmerbb.taskbar.util.Constants.PREF_TIME_OF_SERVICE_START
 import com.farmerbb.taskbar.util.TaskbarPosition
@@ -102,6 +104,50 @@ class TaskbarControllerTest {
     @Test
     fun testInitialization() {
         Assert.assertNotNull(uiController)
+    }
+
+    @Test
+    fun testRecreateKeepsCollapsedState() {
+        PowerMockito.spy(U::class.java)
+        PowerMockito.`when`(U.canDrawOverlays(context)).thenReturn(true)
+
+        prefs.edit()
+                .putBoolean(PREF_TASKBAR_ACTIVE, true)
+                .putBoolean(PREF_COLLAPSED, false)
+                .apply()
+
+        // setUp 里还没有悬浮窗权限，这一步把 layout 真正建立起来
+        uiController.onCreateHost(host)
+        uiController.onRecreateHost(host)
+        var layout = ReflectionHelpers.getField<View>(uiController, "layout")
+        Assert.assertEquals(View.GONE, layout.findViewById<View>(R.id.start_button).visibility)
+
+        // 老实现在重建时调用 toggleTaskbar()，第二次重建就会把任务栏自己弹出来
+        uiController.onRecreateHost(host)
+        layout = ReflectionHelpers.getField<View>(uiController, "layout")
+        Assert.assertEquals(View.GONE, layout.findViewById<View>(R.id.start_button).visibility)
+        Assert.assertFalse(prefs.getBoolean(PREF_COLLAPSED, true))
+    }
+
+    @Test
+    fun testRecreateKeepsExpandedState() {
+        PowerMockito.spy(U::class.java)
+        PowerMockito.`when`(U.canDrawOverlays(context)).thenReturn(true)
+
+        prefs.edit()
+                .putBoolean(PREF_TASKBAR_ACTIVE, true)
+                .putBoolean(PREF_COLLAPSED, true)
+                .apply()
+
+        uiController.onCreateHost(host)
+        uiController.onRecreateHost(host)
+        var layout = ReflectionHelpers.getField<View>(uiController, "layout")
+        Assert.assertEquals(View.VISIBLE, layout.findViewById<View>(R.id.start_button).visibility)
+
+        uiController.onRecreateHost(host)
+        layout = ReflectionHelpers.getField<View>(uiController, "layout")
+        Assert.assertEquals(View.VISIBLE, layout.findViewById<View>(R.id.start_button).visibility)
+        Assert.assertTrue(prefs.getBoolean(PREF_COLLAPSED, false))
     }
 
     @Test

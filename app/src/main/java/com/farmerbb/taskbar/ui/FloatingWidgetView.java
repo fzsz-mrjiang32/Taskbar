@@ -32,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.farmerbb.taskbar.R;
+import com.farmerbb.taskbar.util.FloatingWidgetMetrics;
 
 /**
  * 悬浮小部件外壳。三层纯叠放，互不占位：
@@ -72,10 +73,10 @@ public final class FloatingWidgetView extends FrameLayout {
     public static final long BAR_STAY_VISIBLE = -1L;
 
     /**
-     * 自定义长按时长。系统默认 500ms，这里提前 120ms 抢在 WebView / TextView 的
-     * 长按识别之前拿到手势，避免 widget 先弹自己的菜单。
+     * 长按兜底时长。实际使用 {@link #longPressDelayMs}，按系统长按超时动态提前，
+     * 在 400ms 的 ROM 上也能抢在 WebView 之前。
      */
-    public static final long LONG_PRESS_DELAY_MS = 380L;
+    public static final long LONG_PRESS_DELAY_MS = 360L;
 
     public interface Actions {
         void onLongPress();
@@ -107,6 +108,8 @@ public final class FloatingWidgetView extends FrameLayout {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int touchSlop;
+    private final int longPressSlop;
+    private final long longPressDelayMs;
     private final float density;
 
     private Actions actions;
@@ -147,6 +150,11 @@ public final class FloatingWidgetView extends FrameLayout {
 
         density = context.getResources().getDisplayMetrics().density;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        longPressSlop = Math.max(touchSlop,
+                Math.round(FloatingWidgetMetrics.LONG_PRESS_SLOP_DP
+                        * context.getResources().getDisplayMetrics().density));
+        longPressDelayMs = FloatingWidgetMetrics.longPressDelayMs(
+                ViewConfiguration.getLongPressTimeout());
 
         content = new FrameLayout(context);
         addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -231,6 +239,9 @@ public final class FloatingWidgetView extends FrameLayout {
     public void setWidget(View widget) {
         content.removeAllViews();
         if(widget != null) {
+            // AppWidgetHostView 自己的长按只用于“选中部件”，关掉后不影响 RemoteViews
+            // 内部控件的交互，但能避免它比我们更早弹出上下文
+            widget.setLongClickable(false);
             ViewParentGuard.detach(widget);
             content.addView(widget, new FrameLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -377,13 +388,18 @@ public final class FloatingWidgetView extends FrameLayout {
         downRawY = ev.getRawY();
 
         if(collapsed) return;
+
+        // AppWidgetHostView 自带的长按（选中 widget）会和我们抢；RemoteViews 内部
+        // 控件的长按不受影响，所以这里关掉是安全的
+        if(content != null) content.setLongClickable(false);
+
         // 控制栏已显示且正好按在缩放热区上：这次手势属于缩放，不抢长按
         if(barVisible && isInResizeZone(ev.getX(), ev.getY())) return;
         // 控制栏本身（把手、按钮）由子 View 处理，不再叠一层长按
         if(barVisible && isInside(bar, ev.getX(), ev.getY())) return;
 
         longPressPending = true;
-        handler.postDelayed(longPressRunnable, LONG_PRESS_DELAY_MS);
+        handler.postDelayed(longPressRunnable, longPressDelayMs);
     }
 
     /** 长按未触发时的透传路径：移动超过阈值就作废长按，抬手则视为一次内容点击。 */
@@ -393,7 +409,10 @@ public final class FloatingWidgetView extends FrameLayout {
                 if(longPressPending) {
                     float dx = ev.getRawX() - downRawX;
                     float dy = ev.getRawY() - downRawY;
-                    if(Math.hypot(dx, dy) > touchSlop) cancelLongPressTimer();
+                    // 用比 touchSlop 更大的阈值：手指按在组件上几乎不可能完全不动，
+                    // 8dp 就把长按作废的话，用户会被迫"按住不动"，而 WebView 在 500ms
+                    // 后照样弹自己的长按菜单——这就是「火狐有时还是会跳转」的来源。
+                    if(Math.hypot(dx, dy) > longPressSlop) cancelLongPressTimer();
                 }
                 break;
             case MotionEvent.ACTION_UP:
@@ -447,6 +466,9 @@ public final class FloatingWidgetView extends FrameLayout {
 
         consumingTouch = true;
         dragging = false;
+        // 双保险：CANCEL 让子 View 放弃手势，cancelLongPress 清掉已经排队的
+        // long-click 回调（AppWidgetHostView 自身也会挂一个）
+        if(content != null) content.cancelLongPress();
         sendCancelToChildren();
 
         showBar(barTimeoutMs);

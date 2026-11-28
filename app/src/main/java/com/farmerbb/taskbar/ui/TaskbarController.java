@@ -96,8 +96,10 @@ import com.farmerbb.taskbar.activity.HomeActivity;
 import com.farmerbb.taskbar.activity.InvisibleActivityFreeform;
 import com.farmerbb.taskbar.activity.SecondaryHomeActivity;
 import com.farmerbb.taskbar.util.TaskbarPosition;
+import com.farmerbb.taskbar.util.TaskbarVisibilityGate;
 import com.farmerbb.taskbar.util.AppEntry;
 import com.farmerbb.taskbar.util.DisplayInfo;
+import com.farmerbb.taskbar.helper.DashboardHelper;
 import com.farmerbb.taskbar.helper.FreeformHackHelper;
 import com.farmerbb.taskbar.util.IconCache;
 import com.farmerbb.taskbar.helper.LauncherHelper;
@@ -108,6 +110,15 @@ import com.farmerbb.taskbar.util.U;
 import static com.farmerbb.taskbar.util.Constants.*;
 
 public class TaskbarController extends UIController {
+
+    /** 位置比较容差（dp）。小于它的位移一律当抖动，不看。 */
+    private static final float POSITION_TOLERANCE_DP = 2f;
+    /** 同一个位置连续观察到这么多拍，才认为键盘真的弹起/收起了。 */
+    private static final int POSITION_CONFIRM_TICKS = 2;
+    /** 距上一次显隐变更不足这么久，不做自动收起，避免和用户操作、桌面进出打架。 */
+    private static final long AUTO_HIDE_STABLE_MS = 600L;
+    /** 自动弹出前至少保持隐藏这么久，避免「刚收起又弹出来」。 */
+    private static final long AUTO_SHOW_STABLE_MS = 400L;
 
     private LinearLayout layout;
     private ImageView startButton;
@@ -126,7 +137,8 @@ public class TaskbarController extends UIController {
     private Handler handler;
     private Handler handler2;
     private Thread thread;
-    private Thread thread2;
+    private Runnable positionWatchRunnable;
+    private long positionWatchGeneration;
 
     private boolean isShowingRecents = true;
     private boolean shouldRefreshRecents = true;
@@ -135,8 +147,14 @@ public class TaskbarController extends UIController {
     private boolean isRefreshingRecents = false;
     private boolean isFirstStart = true;
 
-    private boolean startThread2 = false;
-    private boolean stopThread2 = false;
+    /** 显隐去重 + 限频，挡住重复广播和「收起—弹出」高速抖动。 */
+    private final TaskbarVisibilityGate visibilityGate = new TaskbarVisibilityGate();
+    private long lastVisibilityChangeAt = 0L;
+
+    /** 键盘启发式：同一个偏移位置要连续观察到两拍才认，单帧动画不算。 */
+    private int pendingHideY = Integer.MIN_VALUE;
+    private int pendingHideTicks = 0;
+    private int positionStableTicks = 0;
 
     private int refreshInterval = -1;
     private long searchInterval = -1;
@@ -168,28 +186,28 @@ public class TaskbarController extends UIController {
     private final BroadcastReceiver showReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            showTaskbar(true);
+            showTaskbar(true, true);
         }
     };
 
     private final BroadcastReceiver hideReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            hideTaskbar(true);
+            hideTaskbar(true, true);
         }
     };
 
     private final BroadcastReceiver tempShowReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            tempShowTaskbar();
+            tempShowTaskbar(true);
         }
     };
 
     private final BroadcastReceiver tempHideReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            tempHideTaskbar(false);
+            tempHideTaskbar(false, true);
         }
     };
 
@@ -372,10 +390,16 @@ public class TaskbarController extends UIController {
 
         applyMarginFix(host, layout, params);
 
+        // 视图是刚 inflate 出来的，闸门里存的旧状态已经作废
+        visibilityGate.reset();
+        lastVisibilityChangeAt = 0L;
+
         if(isFirstStart && FreeformHackHelper.getInstance().isInFreeformWorkspace())
             showTaskbar(false);
         else if(!pref.getBoolean(PREF_COLLAPSED, false) && pref.getBoolean(PREF_TASKBAR_ACTIVE, false))
-            toggleTaskbar(false);
+            // 按持久化的折叠状态复位视图，不再用 toggleTaskbar()：
+            // 每次 host 重建都翻一次状态，正是「没人碰它却自己收起 / 又自己弹出来」的来源
+            hideTaskbar(false);
 
         if(pref.getBoolean(PREF_AUTO_HIDE_NAVBAR, false))
             U.showHideNavigationBar(context, false);
@@ -772,7 +796,7 @@ public class TaskbarController extends UIController {
 
     private void startRefreshingRecents() {
         if(thread != null) thread.interrupt();
-        stopThread2 = true;
+        stopPositionWatcher();
 
         SharedPreferences pref = U.getSharedPreferences(context);
         showHideAutomagically = pref.getBoolean(PREF_HIDE_WHEN_KEYBOARD_SHOWN, false);
@@ -790,25 +814,7 @@ public class TaskbarController extends UIController {
                     updateRecentApps(false);
 
                     if(showHideAutomagically && !positionIsVertical && !MenuHelper.getInstance().isStartMenuOpen()) {
-                        handler.post(() -> {
-                            if(layout != null) {
-                                int[] location = new int[2];
-                                layout.getLocationOnScreen(location);
-
-                                if(location[1] != 0) {
-                                    if(location[1] > currentTaskbarPosition) {
-                                        currentTaskbarPosition = location[1];
-                                    } else if(location[1] < currentTaskbarPosition) {
-                                        if(currentTaskbarPosition - location[1] == getNavBarSize())
-                                            currentTaskbarPosition = location[1];
-                                        else if(!startThread2) {
-                                            startThread2 = true;
-                                            tempHideTaskbar(true);
-                                        }
-                                    }
-                                }
-                            }
-                        });
+                        handler.post(TaskbarController.this::evaluateTaskbarPosition);
                     }
 
                     SystemClock.sleep(refreshInterval);
@@ -1038,7 +1044,8 @@ public class TaskbarController extends UIController {
                                    ViewGroup.LayoutParams params,
                                    boolean fullLength,
                                    int numOfEntries) {
-        DisplayInfo display = U.getDisplayInfo(context, true);
+        // 分屏/自由窗口下窗口 bounds 不等于屏幕，任务栏必须按整块显示定位
+        DisplayInfo display = U.getScreenInfo(context);
         int recentsSize = context.getResources().getDimensionPixelSize(R.dimen.tb_icon_size) * numOfEntries;
         float maxRecentsSize = fullLength ? Float.MAX_VALUE : recentsSize;
         int maxScreenSize;
@@ -1365,131 +1372,217 @@ public class TaskbarController extends UIController {
             }
         }
 
+        // 用户操作不过闸门，连点两下也要立即响应
         if(startButton.getVisibility() == View.GONE)
-            showTaskbar(true);
+            showTaskbar(true, userInitiated);
         else
-            hideTaskbar(true);
+            hideTaskbar(true, userInitiated);
     }
 
     private void showTaskbar(boolean clearVariables) {
+        showTaskbar(clearVariables, false);
+    }
+
+    private void showTaskbar(boolean clearVariables, boolean force) {
         if(clearVariables) {
             taskbarShownTemporarily = false;
             taskbarHiddenTemporarily = false;
+            stopPositionWatcher();
         }
 
-        if(startButton.getVisibility() == View.GONE) {
-            startButton.setVisibility(View.VISIBLE);
-            space.setVisibility(View.VISIBLE);
+        if(startButton == null) return;
 
-            if(dashboardEnabled)
-                dashboardButton.setVisibility(View.VISIBLE);
-
-            if(navbarButtonsEnabled)
-                navbarButtons.setVisibility(View.VISIBLE);
-
-            if(isShowingRecents && scrollView.getVisibility() == View.GONE)
-                scrollView.setVisibility(View.INVISIBLE);
-
-            if(sysTrayEnabled)
-                sysTrayParentLayout.setVisibility(View.VISIBLE);
-
-            shouldRefreshRecents = true;
-            startRefreshingRecents();
-
-            SharedPreferences pref = U.getSharedPreferences(context);
-            pref.edit().putBoolean(PREF_COLLAPSED, true).apply();
-
-            updateButton(false);
-
-            U.newHandler().post(() -> U.sendBroadcast(context, ACTION_SHOW_START_MENU_SPACE));
+        long now = SystemClock.elapsedRealtime();
+        if(startButton.getVisibility() == View.VISIBLE) {
+            // 已经是显示状态：重复请求直接吞掉，别再走一遍广播和刷新
+            visibilityGate.sync(TaskbarVisibilityGate.SHOWN);
+            return;
         }
+
+        if(!visibilityGate.shouldApply(TaskbarVisibilityGate.SHOWN, now, force)) return;
+
+        startButton.setVisibility(View.VISIBLE);
+        space.setVisibility(View.VISIBLE);
+
+        if(dashboardEnabled)
+            dashboardButton.setVisibility(View.VISIBLE);
+
+        if(navbarButtonsEnabled)
+            navbarButtons.setVisibility(View.VISIBLE);
+
+        if(isShowingRecents && scrollView.getVisibility() == View.GONE)
+            scrollView.setVisibility(View.INVISIBLE);
+
+        if(sysTrayEnabled)
+            sysTrayParentLayout.setVisibility(View.VISIBLE);
+
+        shouldRefreshRecents = true;
+        startRefreshingRecents();
+
+        SharedPreferences pref = U.getSharedPreferences(context);
+        pref.edit().putBoolean(PREF_COLLAPSED, true).apply();
+
+        updateButton(false);
+
+        U.newHandler().post(() -> U.sendBroadcast(context, ACTION_SHOW_START_MENU_SPACE));
+
+        visibilityGate.record(TaskbarVisibilityGate.SHOWN, now);
+        lastVisibilityChangeAt = now;
+        positionStableTicks = 0;
     }
 
     private void hideTaskbar(boolean clearVariables) {
+        hideTaskbar(clearVariables, false);
+    }
+
+    private void hideTaskbar(boolean clearVariables, boolean force) {
         if(clearVariables) {
             taskbarShownTemporarily = false;
             taskbarHiddenTemporarily = false;
+            stopPositionWatcher();
         }
 
-        if(startButton.getVisibility() == View.VISIBLE) {
-            startButton.setVisibility(View.GONE);
-            space.setVisibility(View.GONE);
+        if(startButton == null) return;
 
-            if(dashboardEnabled)
-                dashboardButton.setVisibility(View.GONE);
-
-            if(navbarButtonsEnabled)
-                navbarButtons.setVisibility(View.GONE);
-
-            if(isShowingRecents)
-                scrollView.setVisibility(View.GONE);
-
-            if(sysTrayEnabled)
-                sysTrayParentLayout.setVisibility(View.GONE);
-
-            shouldRefreshRecents = false;
-            if(thread != null) thread.interrupt();
-
-            SharedPreferences pref = U.getSharedPreferences(context);
-            pref.edit().putBoolean(PREF_COLLAPSED, false).apply();
-
-            updateButton(true);
-
-            if(clearVariables) {
-                U.sendBroadcast(context, ACTION_HIDE_START_MENU);
-                U.sendBroadcast(context, ACTION_HIDE_DASHBOARD);
-            }
-
-            if(matchParent) {
-                matchParent = false;
-                U.newHandler().post(updateParamsRunnable);
-            }
-
-            U.newHandler().post(() -> U.sendBroadcast(context, ACTION_HIDE_START_MENU_SPACE));
+        long now = SystemClock.elapsedRealtime();
+        if(startButton.getVisibility() == View.GONE) {
+            visibilityGate.sync(TaskbarVisibilityGate.HIDDEN);
+            return;
         }
+
+        if(!visibilityGate.shouldApply(TaskbarVisibilityGate.HIDDEN, now, force)) return;
+
+        startButton.setVisibility(View.GONE);
+        space.setVisibility(View.GONE);
+
+        if(dashboardEnabled)
+            dashboardButton.setVisibility(View.GONE);
+
+        if(navbarButtonsEnabled)
+            navbarButtons.setVisibility(View.GONE);
+
+        if(isShowingRecents)
+            scrollView.setVisibility(View.GONE);
+
+        if(sysTrayEnabled)
+            sysTrayParentLayout.setVisibility(View.GONE);
+
+        shouldRefreshRecents = false;
+        if(thread != null) thread.interrupt();
+
+        SharedPreferences pref = U.getSharedPreferences(context);
+        pref.edit().putBoolean(PREF_COLLAPSED, false).apply();
+
+        updateButton(true);
+
+        if(clearVariables) {
+            U.sendBroadcast(context, ACTION_HIDE_START_MENU);
+            U.sendBroadcast(context, ACTION_HIDE_DASHBOARD);
+        }
+
+        if(matchParent) {
+            matchParent = false;
+            U.newHandler().post(updateParamsRunnable);
+        }
+
+        U.newHandler().post(() -> U.sendBroadcast(context, ACTION_HIDE_START_MENU_SPACE));
+
+        visibilityGate.record(TaskbarVisibilityGate.HIDDEN, now);
+        lastVisibilityChangeAt = now;
+        positionStableTicks = 0;
     }
 
-    private void tempShowTaskbar() {
+    private void tempShowTaskbar(boolean force) {
         if(!taskbarHiddenTemporarily) {
             SharedPreferences pref = U.getSharedPreferences(context);
             if(!pref.getBoolean(PREF_COLLAPSED, false)) taskbarShownTemporarily = true;
         }
 
-        showTaskbar(false);
+        // 显式请求（回到桌面、picker 关闭）要立刻生效；位置监视线程自己恢复时不过闸门强制
+        showTaskbar(false, force);
 
         if(taskbarHiddenTemporarily)
             taskbarHiddenTemporarily = false;
     }
 
-    private void tempHideTaskbar(boolean monitorPositionChanges) {
+    private void tempHideTaskbar(boolean monitorPositionChanges, boolean force) {
         if(!taskbarShownTemporarily) {
             SharedPreferences pref = U.getSharedPreferences(context);
             if(pref.getBoolean(PREF_COLLAPSED, false)) taskbarHiddenTemporarily = true;
         }
 
-        hideTaskbar(false);
+        hideTaskbar(false, force);
 
         if(taskbarShownTemporarily)
             taskbarShownTemporarily = false;
 
-        if(monitorPositionChanges && showHideAutomagically && !positionIsVertical) {
-            if(thread2 != null) thread2.interrupt();
+        boolean shouldWatch = monitorPositionChanges
+                && taskbarHiddenTemporarily
+                && showHideAutomagically
+                && !positionIsVertical
+                && startButton != null
+                && startButton.getVisibility() == View.GONE
+                // 叠加桌面打开时任务栏必须留在原地，不能被键盘启发式顺手收掉
+                && !DashboardHelper.getInstance().isDashboardOpen();
 
-            handler2 = U.newHandler();
-            thread2 = new Thread(() -> {
-                stopThread2 = false;
+        if(shouldWatch) startPositionWatcher();
+        else stopPositionWatcher();
+    }
 
-                while(!stopThread2) {
-                    SystemClock.sleep(refreshInterval);
+    /**
+     * 键盘启发式的「弹出」侧：任务栏回到原位并稳定下来，才恢复显示。
+     *
+     * <p>老实现是「位置一变就弹」，而且是每次收起都新起一条线程、用
+     * {@code Thread#interrupt()} 去停——{@code SystemClock.sleep} 根本不响应中断，
+     * 旧线程会一直活着。多条监视线程同时 {@code tempShowTaskbar()}，就是用户看到的
+     * 「反复隐藏又弹出」。这里改成主线程单条 Runnable + 代次编号，可停、可去重。</p>
+     */
+    private void startPositionWatcher() {
+        stopPositionWatcher();
 
-                    handler2.post(() -> stopThread2 = checkPositionChange());
+        final long generation = ++positionWatchGeneration;
+        handler2 = U.newHandler();
+        positionWatchRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if(generation != positionWatchGeneration) return;
+
+                if(!taskbarHiddenTemporarily || layout == null) {
+                    stopPositionWatcher();
+                    return;
                 }
 
-                startThread2 = false;
-            });
+                if(checkPositionChange()) {
+                    stopPositionWatcher();
+                    return;
+                }
 
-            thread2.start();
-        }
+                handler2.postDelayed(this, getPositionWatchInterval());
+            }
+        };
+
+        handler2.postDelayed(positionWatchRunnable, getPositionWatchInterval());
+    }
+
+    private void stopPositionWatcher() {
+        positionWatchGeneration++;
+
+        if(handler2 != null && positionWatchRunnable != null)
+            handler2.removeCallbacks(positionWatchRunnable);
+
+        positionWatchRunnable = null;
+        positionStableTicks = 0;
+        pendingHideY = Integer.MIN_VALUE;
+        pendingHideTicks = 0;
+    }
+
+    private long getPositionWatchInterval() {
+        return Math.max(150L, Math.min(refreshInterval <= 0 ? 500 : refreshInterval, 500));
+    }
+
+    private int getPositionTolerance() {
+        return Math.max(1, Math.round(POSITION_TOLERANCE_DP
+                * context.getResources().getDisplayMetrics().density));
     }
 
     private boolean checkPositionChange() {
@@ -1497,26 +1590,77 @@ public class TaskbarController extends UIController {
             int[] location = new int[2];
             layout.getLocationOnScreen(location);
 
-            if(location[1] == 0) {
-                return true;
-            } else {
-                if(location[1] > currentTaskbarPosition) {
-                    currentTaskbarPosition = location[1];
-                    if(taskbarHiddenTemporarily) {
-                        tempShowTaskbar();
-                        return true;
-                    }
-                } else if(location[1] == currentTaskbarPosition && taskbarHiddenTemporarily) {
-                    tempShowTaskbar();
-                    return true;
-                } else if(location[1] < currentTaskbarPosition
-                        && currentTaskbarPosition - location[1] == getNavBarSize()) {
-                    currentTaskbarPosition = location[1];
-                }
+            int tolerance = getPositionTolerance();
+            if(location[1] <= currentTaskbarPosition + tolerance) {
+                // 还在键盘后面，继续等
+                positionStableTicks = 0;
+                return false;
             }
+
+            if(SystemClock.elapsedRealtime() - lastVisibilityChangeAt < AUTO_SHOW_STABLE_MS)
+                return false;
+
+            positionStableTicks++;
+            if(positionStableTicks < POSITION_CONFIRM_TICKS)
+                return false;
+
+            currentTaskbarPosition = location[1];
+            tempShowTaskbar(false);
+            return true;
         }
 
         return false;
+    }
+
+    /**
+     * 键盘启发式的「收起」侧：只在位置明显上移、且连续两拍停在同一位置时才动手。
+     *
+     * <p>单帧位移（输入法动画、旋转、系统栏伸缩的中间帧）以前都会触发收起，
+     * 于是用户在什么都没点的情况下也会看到任务栏自己缩起来。</p>
+     */
+    private void evaluateTaskbarPosition() {
+        if(layout == null || taskbarHiddenTemporarily) return;
+        if(DashboardHelper.getInstance().isDashboardOpen()) return;
+
+        int[] location = new int[2];
+        layout.getLocationOnScreen(location);
+
+        int y = location[1];
+        if(y == 0) return;
+
+        int tolerance = getPositionTolerance();
+        long now = SystemClock.elapsedRealtime();
+
+        if(y >= currentTaskbarPosition - tolerance) {
+            if(y > currentTaskbarPosition) currentTaskbarPosition = y;
+
+            pendingHideY = Integer.MIN_VALUE;
+            pendingHideTicks = 0;
+            return;
+        }
+
+        int offset = currentTaskbarPosition - y;
+        if(Math.abs(offset - getNavBarSize()) <= tolerance) {
+            // 系统导航栏显示/隐藏造成的位移，属正常情况
+            currentTaskbarPosition = y;
+            pendingHideY = Integer.MIN_VALUE;
+            pendingHideTicks = 0;
+            return;
+        }
+
+        if(now - lastVisibilityChangeAt < AUTO_HIDE_STABLE_MS) return;
+
+        if(y == pendingHideY) pendingHideTicks++;
+        else {
+            pendingHideY = y;
+            pendingHideTicks = 1;
+        }
+
+        if(pendingHideTicks >= POSITION_CONFIRM_TICKS) {
+            pendingHideY = Integer.MIN_VALUE;
+            pendingHideTicks = 0;
+            tempHideTaskbar(true, false);
+        }
     }
 
     private int getNavBarSize() {
@@ -1534,6 +1678,8 @@ public class TaskbarController extends UIController {
     @Override
     public void onDestroyHost(UIHost host) {
         shouldRefreshRecents = false;
+        stopPositionWatcher();
+        visibilityGate.reset();
 
         if(layout != null)
             try {

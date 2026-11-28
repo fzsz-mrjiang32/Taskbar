@@ -51,4 +51,19 @@ class FloatingWidgetMetricsTest {
         assertEquals(192, FloatingWidgetMetrics.edgeHandleHeightPx(2000, 2.0f))
         assertEquals(192, FloatingWidgetMetrics.edgeHandleHeightPx(600, 2.0f))
     }
+
+    @Test
+    fun `long press fires before the system recognizer`() {
+        // 系统 500ms -> 提前 140ms
+        assertEquals(360L, FloatingWidgetMetrics.longPressDelayMs(500))
+        // 某些 ROM 是 400ms，仍然要抢在前面
+        assertEquals(260L, FloatingWidgetMetrics.longPressDelayMs(400))
+    }
+
+    @Test
+    fun `long press delay never drops below 200ms`() {
+        assertEquals(200L, FloatingWidgetMetrics.longPressDelayMs(250))
+        // 0 视为未知，按系统默认 500ms 处理
+        assertEquals(360L, FloatingWidgetMetrics.longPressDelayMs(0))
+    }
 }

@@ -31,6 +31,12 @@ public final class FloatingWidgetMetrics {
     /** 控制栏收起后贴边露出的胶囊宽度（dp）。 */
     public static final int EDGE_HANDLE_WIDTH_DP = 12;
 
+    /** 长按前的容错位移：手指轻微抖动不该作废长按，超过这个距离才算滑动。 */
+    public static final int LONG_PRESS_SLOP_DP = 24;
+
+    /** 比系统长按提前的毫秒数。 */
+    public static final int LONG_PRESS_LEAD_MS = 140;
+
     /** 贴边胶囊的高度上限（dp），保持细长条观感。 */
     public static final int EDGE_HANDLE_MAX_HEIGHT_DP = 96;
 
@@ -120,6 +126,18 @@ public final class FloatingWidgetMetrics {
     public static int edgeHandleHeightPx(int expandedHeight, float density) {
         int max = Math.round(EDGE_HANDLE_MAX_HEIGHT_DP * safeDensity(density));
         return Math.max(1, Math.min(Math.max(1, expandedHeight), max));
+    }
+
+    /**
+     * 自家长按延迟：比系统长按早 {@value #LONG_PRESS_LEAD_MS}ms，最低 200ms。
+     *
+     * <p>WebView、TextView 的长按识别都用 {@code ViewConfiguration.getLongPressTimeout()}
+     * （多数机型 500ms，部分 ROM 是 400ms）。只要在它之前接管并发 {@code ACTION_CANCEL}，
+     * 组件自己的长按就不会触发；按系统值动态提前，比写死 380ms 在 400ms 的 ROM 上更稳。</p>
+     */
+    public static long longPressDelayMs(int systemTimeoutMs) {
+        int timeout = systemTimeoutMs <= 0 ? 500 : systemTimeoutMs;
+        return Math.max(200L, (long) timeout - LONG_PRESS_LEAD_MS);
     }
 
     private static float safeDensity(float density) {

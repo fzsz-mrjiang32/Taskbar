@@ -1407,6 +1407,58 @@ public class U {
         return getDisplayInfo(context, false);
     }
 
+    /**
+     * 整块显示的尺寸，<b>不受应用窗口大小影响</b>。
+     *
+     * <p>{@link #getDisplayInfo} 走的是 {@code Display.getMetrics()}。在自由窗口 / 分屏下，
+     * 部分 ROM 会把它报成应用窗口的 bounds，于是叠加桌面和任务栏按小窗口的尺寸去布局，
+     * 任务栏跑到屏幕中间、桌面缩成一块、图标全挤在一起——看起来就是「显示错乱」。</p>
+     *
+     * <p>这里用 {@code WindowManager.getMaximumWindowMetrics()}（API 30+）取整块显示区域，
+     * 低版本退回 {@code getRealMetrics()}。只给「必须铺满屏幕」的宿主用：叠加桌面、
+     * 任务栏定位。普通 Activity 内的浮层仍应使用 {@link #getDisplayInfo}。</p>
+     */
+    public static DisplayInfo getScreenInfo(Context context) {
+        context = getDisplayContext(context);
+        int displayId = getTaskbarDisplayID(context);
+
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        Display display = null;
+        if(dm != null) {
+            for(Display candidate : dm.getDisplays()) {
+                if(candidate.getDisplayId() == displayId) {
+                    display = candidate;
+                    break;
+                }
+            }
+            if(display == null) display = dm.getDisplay(Display.DEFAULT_DISPLAY);
+        }
+
+        if(display == null) return getDisplayInfo(context);
+
+        DisplayMetrics densityMetrics = new DisplayMetrics();
+        display.getMetrics(densityMetrics);
+        int densityDpi = densityMetrics.densityDpi;
+
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                Context displayContext = context.createDisplayContext(display);
+                WindowManager wm =
+                        (WindowManager) displayContext.getSystemService(Context.WINDOW_SERVICE);
+                if(wm != null) {
+                    Rect bounds = wm.getMaximumWindowMetrics().getBounds();
+                    if(bounds.width() > 0 && bounds.height() > 0) {
+                        return new DisplayInfo(bounds.width(), bounds.height(), densityDpi, 0, false);
+                    }
+                }
+            } catch (RuntimeException ignored) {}
+        }
+
+        DisplayMetrics real = new DisplayMetrics();
+        display.getRealMetrics(real);
+        return new DisplayInfo(real.widthPixels, real.heightPixels, densityDpi, 0, false);
+    }
+
     public static DisplayInfo getDisplayInfo(Context context, boolean fromTaskbar) {
         context = getDisplayContext(context);
         int displayID = getTaskbarDisplayID(context);
@@ -2098,8 +2150,10 @@ public class U {
         int resId = getDefaultPrefResID(key, R.bool.class);
 
         SharedPreferences pref = getSharedPreferences(context);
-        boolean def = pref.getBoolean(key + "_default", context.getResources().getBoolean(resId));
-        return pref.getBoolean(key, def);
+        boolean def = resId == 0
+                ? readBooleanCompat(pref, key + "_default", false)
+                : readBooleanCompat(pref, key + "_default", context.getResources().getBoolean(resId));
+        return readBooleanCompat(pref, key, def);
     }
 
     public static int getIntPrefWithDefault(Context context, String key) {
@@ -2107,8 +2161,43 @@ public class U {
         int resId = getDefaultPrefResID(key, R.integer.class);
 
         SharedPreferences pref = getSharedPreferences(context);
-        int def = pref.getInt(key + "_default", context.getResources().getInteger(resId));
-        return pref.getInt(key, def);
+        int def = readIntCompat(pref, key + "_default",
+                resId == 0 ? 0 : context.getResources().getInteger(resId));
+        return readIntCompat(pref, key, def);
+    }
+
+    /**
+     * 以 int 读取偏好，容忍历史上被 ListPreference 写成 String 的值。
+     *
+     * <p>ListPreference 无论条目是数字还是文字，落盘都是 {@link String}。一旦同一个 key
+     * 既被 ListPreference 写过、又被 {@code getInt} 读过，就会抛
+     * {@code ClassCastException: String cannot be cast to Integer}。这类崩溃发生在点击菜单
+     * 的瞬间，堆栈里只有混淆后的帧，很难定位，所以在这里统一兜住：读到 String 就解析，
+     * 解析不了退回默认值，绝不让类型问题把进程带走。</p>
+     */
+    private static int readIntCompat(SharedPreferences pref, String key, int def) {
+        try {
+            return pref.getInt(key, def);
+        } catch (ClassCastException e) {
+            return PrefCompat.parseInt(rawValue(pref, key), def);
+        }
+    }
+
+    /** boolean 同理：兼容 ListPreference 写入的 "true"/"false"。 */
+    private static boolean readBooleanCompat(SharedPreferences pref, String key, boolean def) {
+        try {
+            return pref.getBoolean(key, def);
+        } catch (ClassCastException e) {
+            return PrefCompat.parseBoolean(rawValue(pref, key), def);
+        }
+    }
+
+    private static Object rawValue(SharedPreferences pref, String key) {
+        try {
+            return pref.getAll().get(key);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static int getDefaultPrefResID(String key, Class<?> rClass) {

@@ -28,6 +28,8 @@ public final class DesktopBackground {
     public static final String PRESET_LIGHT = "light";
     public static final String PRESET_TRANSPARENT = "transparent";
     public static final String PRESET_BLUR = "blur";
+    public static final String PRESET_IMAGE = "image";
+    public static final String PRESET_VIDEO = "video";
 
     private static final int DARK = 0xD9141218;
     private static final int LIGHT = 0xDDFFFFFF;

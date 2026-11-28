@@ -30,20 +30,26 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
+import android.graphics.SurfaceTexture;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Process;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
+import android.view.TextureView;
 import android.view.ViewParent;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -64,10 +70,12 @@ import com.farmerbb.taskbar.util.DesktopBackground;
 import com.farmerbb.taskbar.util.DesktopGeometry;
 import com.farmerbb.taskbar.util.DesktopGrid;
 import com.farmerbb.taskbar.util.DesktopItem;
+import com.farmerbb.taskbar.util.DesktopWindowGeometry;
 import com.farmerbb.taskbar.util.DesktopLayout;
 import com.farmerbb.taskbar.util.DisplayInfo;
 import com.farmerbb.taskbar.util.FloatingWidgetMetrics;
 import com.farmerbb.taskbar.util.FloatingWidgetSnap;
+import com.farmerbb.taskbar.util.WallpaperLoader;
 import com.farmerbb.taskbar.util.ForegroundMonitor;
 import com.farmerbb.taskbar.util.TaskbarPosition;
 import com.farmerbb.taskbar.util.U;
@@ -141,6 +149,15 @@ public class OverlayDesktopController extends UIController {
     private boolean appsLoaded;
     private boolean packageReceiverRegistered;
     private View menuCard;
+    private FrameLayout windowChrome;
+    private boolean windowAdjusting;
+    private int[] defaultWindowRect = new int[] {0, 0, 0, 0};
+    private ImageView wallpaperImage;
+    private TextureView wallpaperVideo;
+    private MediaPlayer wallpaperPlayer;
+    private String wallpaperVideoUri;
+    private String wallpaperImageUri;
+    private Bitmap wallpaperBitmap;
     /** 长按菜单所在的独立窗口；桌面隐藏时也能弹出。 */
     private View menuWindowView;
 
@@ -219,6 +236,7 @@ public class OverlayDesktopController extends UIController {
         @Override
         public void onReceive(Context context, Intent intent) {
             restoreDesktopAfterPicker();
+            restoreTaskbarAfterPicker();
         }
     };
 
@@ -257,7 +275,9 @@ public class OverlayDesktopController extends UIController {
     private void drawDesktop(UIHost host) {
         this.host = host;
         SharedPreferences pref = U.getSharedPreferences(context);
-        DisplayInfo display = U.getDisplayInfo(context);
+        // 用整块显示而不是窗口尺寸：应用处于自由窗口/分屏时，窗口 bounds 会让桌面
+        // 只铺满那个小窗口，任务栏也随之错位
+        DisplayInfo display = U.getScreenInfo(context);
         float density = context.getResources().getDisplayMetrics().density;
 
         columns = Math.max(3, Math.min(8, U.getIntPrefWithDefault(context, PREF_DASHBOARD_WIDTH)));
@@ -275,11 +295,21 @@ public class OverlayDesktopController extends UIController {
                 taskbarThickness, position.startsWith("top"), position.endsWith("left")
         );
 
+        defaultWindowRect = new int[] {geometry.x, geometry.y, geometry.width, geometry.height};
+        int[] rect = DesktopWindowGeometry.resolve(
+                display.width, display.height,
+                geometry.x, geometry.y, geometry.width, geometry.height,
+                pref.getInt(PREF_DESKTOP_WINDOW_WIDTH, 0),
+                pref.getInt(PREF_DESKTOP_WINDOW_HEIGHT, 0),
+                pref.getInt(PREF_DESKTOP_WINDOW_X, -1),
+                pref.getInt(PREF_DESKTOP_WINDOW_Y, -1),
+                density);
+
         params = new ViewParams(
-                geometry.width, geometry.height, Gravity.TOP | Gravity.LEFT,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, geometry.y
+                rect[2], rect[3], Gravity.TOP | Gravity.LEFT,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, rect[1]
         );
-        params.leftMargin = geometry.x;
+        params.leftMargin = rect[0];
 
         root = (FrameLayout) LayoutInflater.from(U.wrapContext(context))
                 .inflate(R.layout.tb_overlay_desktop, null);
@@ -287,6 +317,9 @@ public class OverlayDesktopController extends UIController {
         root.setAlpha(0);
 
         scrim = root.findViewById(R.id.desktop_scrim);
+        wallpaperImage = root.findViewById(R.id.desktop_wallpaper_image);
+        wallpaperVideo = root.findViewById(R.id.desktop_wallpaper_video);
+        setupWallpaperVideo();
         pages = root.findViewById(R.id.desktop_pages);
         dock = root.findViewById(R.id.desktop_dock);
         indicator = root.findViewById(R.id.desktop_indicator);
@@ -296,6 +329,7 @@ public class OverlayDesktopController extends UIController {
         drawerButton = root.findViewById(R.id.desktop_drawer);
 
         applyBackground();
+        setupWindowChrome(density);
 
         // 时钟/日期可选：默认开启，用户可在高级设置里关闭
         boolean showClock = U.getBooleanPrefWithDefault(context, PREF_DESKTOP_CLOCK);
@@ -376,11 +410,301 @@ public class OverlayDesktopController extends UIController {
         });
     }
 
+    // ---------------------------------------------------------------- 桌面窗口
+
+    private static final int DIR_LEFT = 1;
+    private static final int DIR_RIGHT = 2;
+    private static final int DIR_TOP = 3;
+    private static final int DIR_BOTTOM = 4;
+    private static final int DIR_TOP_LEFT = 5;
+    private static final int DIR_TOP_RIGHT = 6;
+    private static final int DIR_BOTTOM_LEFT = 7;
+    private static final int DIR_BOTTOM_RIGHT = 8;
+
+    /**
+     * 窗口调整层：只有用户点了「调整大小」才出现。
+     *
+     * <p>叠加桌面默认铺满屏幕，但很多平板用户希望它只占一块区域，剩下的地方留给
+     * 别的应用。这里给出和悬浮窗一致的直接操作：拖四边/四角改大小，拖顶栏移动，
+     * 松手即保存，下次打开还是这个位置。</p>
+     */
+    private void setupWindowChrome(final float density) {
+        if(root == null) return;
+
+        windowChrome = new FrameLayout(U.wrapContext(context));
+        windowChrome.setVisibility(View.GONE);
+        root.addView(windowChrome, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View border = new View(context);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(0x00000000);
+        outline.setCornerRadius(16 * density);
+        outline.setStroke(Math.max(1, Math.round(1 * density)), 0x99FFFFFF);
+        border.setBackground(outline);
+        windowChrome.addView(border, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout topBar = new LinearLayout(context);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable barBackground = new GradientDrawable();
+        barBackground.setColor(0xB3000000);
+        barBackground.setCornerRadius(12 * density);
+        topBar.setBackground(barBackground);
+        int pad = Math.round(12 * density);
+        topBar.setPadding(pad, 0, pad, 0);
+
+        TextView hint = new TextView(context);
+        hint.setText(R.string.tb_desktop_window_hint);
+        hint.setTextColor(0xFFFFFFFF);
+        hint.setTextSize(11);
+        hint.setSingleLine(true);
+        hint.setEllipsize(TextUtils.TruncateAt.END);
+        topBar.addView(hint, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView full = new TextView(context);
+        full.setText(R.string.tb_desktop_window_fullscreen);
+        full.setTextColor(0xFF8AB4F8);
+        full.setTextSize(12);
+        full.setPadding(Math.round(12 * density), 0, Math.round(4 * density), 0);
+        full.setOnClickListener(v -> resetWindowToFullScreen());
+        topBar.addView(full, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(36 * density), Gravity.TOP);
+        barParams.leftMargin = Math.round(10 * density);
+        barParams.rightMargin = Math.round(10 * density);
+        barParams.topMargin = Math.round(10 * density);
+        windowChrome.addView(topBar, barParams);
+        bindWindowMove(topBar);
+
+        int handle = Math.round(22 * density);
+        int edge = Math.round(14 * density);
+        int longEdge = Math.round(64 * density);
+
+        addWindowHandle(handle, handle, Gravity.TOP | Gravity.LEFT, DIR_TOP_LEFT);
+        addWindowHandle(handle, handle, Gravity.TOP | Gravity.RIGHT, DIR_TOP_RIGHT);
+        addWindowHandle(handle, handle, Gravity.BOTTOM | Gravity.LEFT, DIR_BOTTOM_LEFT);
+        addWindowHandle(handle, handle, Gravity.BOTTOM | Gravity.RIGHT, DIR_BOTTOM_RIGHT);
+        addWindowHandle(edge, longEdge, Gravity.LEFT | Gravity.CENTER_VERTICAL, DIR_LEFT);
+        addWindowHandle(edge, longEdge, Gravity.RIGHT | Gravity.CENTER_VERTICAL, DIR_RIGHT);
+        addWindowHandle(longEdge, edge, Gravity.TOP | Gravity.CENTER_HORIZONTAL, DIR_TOP);
+        addWindowHandle(longEdge, edge, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, DIR_BOTTOM);
+
+        ImageButton toggle = root.findViewById(R.id.desktop_window_toggle);
+        if(toggle != null) {
+            toggle.setOnClickListener(v -> setWindowAdjusting(!windowAdjusting));
+        }
+    }
+
+    private void addWindowHandle(int width, int height, int gravity, int direction) {
+        View handle = new View(context);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setColor(0xCCFFFFFF);
+        dot.setCornerRadius(Math.round(3 * (width < height ? width : height) / 2f));
+        handle.setBackground(dot);
+        handle.setAlpha(0.85f);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(width, height, gravity);
+        lp.leftMargin = 2;
+        lp.topMargin = 2;
+        lp.rightMargin = 2;
+        lp.bottomMargin = 2;
+        windowChrome.addView(handle, lp);
+        bindWindowResize(handle, direction);
+    }
+
+    private void setWindowAdjusting(boolean adjusting) {
+        windowAdjusting = adjusting;
+        if(windowChrome != null) {
+            windowChrome.setVisibility(adjusting ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void bindWindowMove(final View handle) {
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float startRawX;
+            float startRawY;
+            int startX;
+            int startY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startRawX = event.getRawX();
+                        startRawY = event.getRawY();
+                        startX = params.leftMargin;
+                        startY = params.bottomMargin;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        applyWindowRect(startX + Math.round(event.getRawX() - startRawX),
+                                startY + Math.round(event.getRawY() - startRawY),
+                                params.width, params.height);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        commitWindowRect();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    private void bindWindowResize(final View handle, final int direction) {
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            float startRawX;
+            float startRawY;
+            int startX;
+            int startY;
+            int startWidth;
+            int startHeight;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startRawX = event.getRawX();
+                        startRawY = event.getRawY();
+                        startX = params.leftMargin;
+                        startY = params.bottomMargin;
+                        startWidth = params.width;
+                        startHeight = params.height;
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        int dx = Math.round(event.getRawX() - startRawX);
+                        int dy = Math.round(event.getRawY() - startRawY);
+
+                        int x = startX;
+                        int y = startY;
+                        int w = startWidth;
+                        int h = startHeight;
+
+                        boolean fromLeft = direction == DIR_LEFT
+                                || direction == DIR_TOP_LEFT || direction == DIR_BOTTOM_LEFT;
+                        boolean fromRight = direction == DIR_RIGHT
+                                || direction == DIR_TOP_RIGHT || direction == DIR_BOTTOM_RIGHT;
+                        boolean fromTop = direction == DIR_TOP
+                                || direction == DIR_TOP_LEFT || direction == DIR_TOP_RIGHT;
+                        boolean fromBottom = direction == DIR_BOTTOM
+                                || direction == DIR_BOTTOM_LEFT || direction == DIR_BOTTOM_RIGHT;
+
+                        float density = context.getResources().getDisplayMetrics().density;
+                        int minWidth = Math.round(DesktopWindowGeometry.MIN_WIDTH_DP * density);
+                        int minHeight = Math.round(DesktopWindowGeometry.MIN_HEIGHT_DP * density);
+
+                        if(fromLeft) {
+                            x = startX + dx;
+                            w = startWidth - dx;
+                            if(w < minWidth) {
+                                x = startX + startWidth - minWidth;
+                                w = minWidth;
+                            }
+                        } else if(fromRight) {
+                            w = Math.max(minWidth, startWidth + dx);
+                        }
+
+                        if(fromTop) {
+                            y = startY + dy;
+                            h = startHeight - dy;
+                            if(h < minHeight) {
+                                y = startY + startHeight - minHeight;
+                                h = minHeight;
+                            }
+                        } else if(fromBottom) {
+                            h = Math.max(minHeight, startHeight + dy);
+                        }
+
+                        applyWindowRect(x, y, w, h);
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        commitWindowRect();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    private void applyWindowRect(int x, int y, int width, int height) {
+        DisplayInfo screen = U.getScreenInfo(context);
+        int w = Math.max(1, Math.min(width, screen.width));
+        int h = Math.max(1, Math.min(height, screen.height));
+        int left = Math.max(0, Math.min(x, Math.max(0, screen.width - w)));
+        int top = Math.max(0, Math.min(y, Math.max(0, screen.height - h)));
+
+        params.width = w;
+        params.height = h;
+        params.leftMargin = left;
+        params.bottomMargin = top;
+
+        try {
+            host.updateViewLayout(root, params);
+        } catch (RuntimeException ignored) {}
+    }
+
+    /** 松手才落盘，避免拖动过程中每秒写十几次 SharedPreferences。 */
+    private void commitWindowRect() {
+        float density = context.getResources().getDisplayMetrics().density;
+        int[] dp = DesktopWindowGeometry.toDp(params.leftMargin, params.bottomMargin,
+                params.width, params.height, density);
+
+        U.getSharedPreferences(context).edit()
+                .putInt(PREF_DESKTOP_WINDOW_WIDTH, dp[0])
+                .putInt(PREF_DESKTOP_WINDOW_HEIGHT, dp[1])
+                .putInt(PREF_DESKTOP_WINDOW_X, dp[2])
+                .putInt(PREF_DESKTOP_WINDOW_Y, dp[3])
+                .apply();
+
+        // 网格、widget 尺寸都按新窗口重算
+        rebuildPages();
+    }
+
+    private void resetWindowToFullScreen() {
+        U.getSharedPreferences(context).edit()
+                .remove(PREF_DESKTOP_WINDOW_WIDTH)
+                .remove(PREF_DESKTOP_WINDOW_HEIGHT)
+                .remove(PREF_DESKTOP_WINDOW_X)
+                .remove(PREF_DESKTOP_WINDOW_Y)
+                .apply();
+
+        if(defaultWindowRect[2] > 0 && defaultWindowRect[3] > 0) {
+            applyWindowRect(defaultWindowRect[0], defaultWindowRect[1],
+                    defaultWindowRect[2], defaultWindowRect[3]);
+        }
+        rebuildPages();
+    }
+
     private void applyBackground() {
         if(scrim == null) return;
 
-        String value = U.getSharedPreferences(context)
-                .getString(PREF_DESKTOP_BACKGROUND, "dark");
+        SharedPreferences pref = U.getSharedPreferences(context);
+        String value = pref.getString(PREF_DESKTOP_BACKGROUND, "dark");
+        String uri = pref.getString(PREF_DESKTOP_BACKGROUND_URI, null);
+
+        if(DesktopBackground.PRESET_IMAGE.equals(value)) {
+            if(showWallpaperImage(uri)) {
+                // 图片/视频之上压一层暗色，保证图标与文字始终可读
+                scrim.setBackgroundColor(0x73000000);
+                return;
+            }
+        } else if(DesktopBackground.PRESET_VIDEO.equals(value)) {
+            if(showWallpaperVideo(uri)) {
+                scrim.setBackgroundColor(0x73000000);
+                return;
+            }
+        }
+
+        hideWallpaper();
+
         int argb = DesktopBackground.parse(value);
 
         if(DesktopBackground.isGradientPreset(value)) {
@@ -392,6 +716,157 @@ public class OverlayDesktopController extends UIController {
             drawable.setColor(argb);
             scrim.setBackground(drawable);
         }
+    }
+
+    // ---------------------------------------------------------------- 壁纸
+
+    private void setupWallpaperVideo() {
+        if(wallpaperVideo == null) return;
+
+        wallpaperVideo.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+                String value = U.getSharedPreferences(context)
+                        .getString(PREF_DESKTOP_BACKGROUND, "dark");
+                if(DesktopBackground.PRESET_VIDEO.equals(value)) {
+                    String uri = U.getSharedPreferences(context)
+                            .getString(PREF_DESKTOP_BACKGROUND_URI, null);
+                    startWallpaperVideo(uri);
+                }
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {}
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                releaseWallpaperPlayer();
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+        });
+    }
+
+    private boolean showWallpaperImage(String uriString) {
+        if(wallpaperImage == null) return false;
+
+        stopWallpaperVideo();
+        if(wallpaperVideo != null) wallpaperVideo.setVisibility(View.GONE);
+
+        if(uriString == null || uriString.isEmpty()) {
+            wallpaperImage.setVisibility(View.GONE);
+            return false;
+        }
+
+        wallpaperImage.setVisibility(View.VISIBLE);
+        if(!uriString.equals(wallpaperImageUri) || wallpaperBitmap == null) {
+            DisplayInfo screen = U.getScreenInfo(context);
+            Bitmap bitmap = WallpaperLoader.decode(context, Uri.parse(uriString),
+                    screen.width, screen.height);
+            if(bitmap == null) {
+                wallpaperImage.setVisibility(View.GONE);
+                return false;
+            }
+
+            recycleWallpaperBitmap();
+            wallpaperBitmap = bitmap;
+            wallpaperImageUri = uriString;
+            wallpaperImage.setImageBitmap(bitmap);
+        }
+        return true;
+    }
+
+    private boolean showWallpaperVideo(String uriString) {
+        if(wallpaperVideo == null) return false;
+
+        recycleWallpaperBitmap();
+        if(wallpaperImage != null) wallpaperImage.setVisibility(View.GONE);
+
+        if(uriString == null || uriString.isEmpty()) {
+            wallpaperVideo.setVisibility(View.GONE);
+            return false;
+        }
+
+        wallpaperVideo.setVisibility(View.VISIBLE);
+        startWallpaperVideo(uriString);
+        return true;
+    }
+
+    private void startWallpaperVideo(String uriString) {
+        if(uriString == null || uriString.isEmpty() || wallpaperVideo == null) return;
+        if(wallpaperPlayer != null && uriString.equals(wallpaperVideoUri)) {
+            if(!wallpaperPlayer.isPlaying()) {
+                try { wallpaperPlayer.start(); } catch (RuntimeException ignored) {}
+            }
+            return;
+        }
+
+        SurfaceTexture texture = wallpaperVideo.getSurfaceTexture();
+        if(texture == null) return; // 等 SurfaceTextureListener 回调
+
+        releaseWallpaperPlayer();
+
+        try {
+            MediaPlayer player = new MediaPlayer();
+            player.setDataSource(context, Uri.parse(uriString));
+            player.setSurface(new Surface(texture));
+            player.setLooping(true);
+            // 动态壁纸不该出声
+            player.setVolume(0f, 0f);
+            player.setOnPreparedListener(mp -> {
+                if(wallpaperPlayer == mp) {
+                    try { mp.start(); } catch (RuntimeException ignored) {}
+                }
+            });
+            player.setOnErrorListener((mp, what, extra) -> {
+                releaseWallpaperPlayer();
+                return true;
+            });
+            player.prepareAsync();
+
+            wallpaperPlayer = player;
+            wallpaperVideoUri = uriString;
+        } catch (Exception | OutOfMemoryError e) {
+            releaseWallpaperPlayer();
+        }
+    }
+
+    private void stopWallpaperVideo() {
+        if(wallpaperPlayer != null) {
+            try {
+                if(wallpaperPlayer.isPlaying()) wallpaperPlayer.pause();
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private void releaseWallpaperPlayer() {
+        if(wallpaperPlayer != null) {
+            try { wallpaperPlayer.stop(); } catch (RuntimeException ignored) {}
+            try { wallpaperPlayer.release(); } catch (RuntimeException ignored) {}
+            wallpaperPlayer = null;
+        }
+        wallpaperVideoUri = null;
+    }
+
+    private void hideWallpaper() {
+        recycleWallpaperBitmap();
+        releaseWallpaperPlayer();
+        if(wallpaperImage != null) {
+            wallpaperImage.setVisibility(View.GONE);
+            wallpaperImage.setImageDrawable(null);
+        }
+        if(wallpaperVideo != null) wallpaperVideo.setVisibility(View.GONE);
+    }
+
+    private void recycleWallpaperBitmap() {
+        if(wallpaperImage != null) wallpaperImage.setImageDrawable(null);
+        if(wallpaperBitmap != null && !wallpaperBitmap.isRecycled()) {
+            wallpaperBitmap.recycle();
+        }
+        wallpaperBitmap = null;
+        wallpaperImageUri = null;
     }
 
     private void loadDesktopItems() {
@@ -1660,7 +2135,17 @@ public class OverlayDesktopController extends UIController {
             U.sendBroadcast(context, ACTION_TEMP_HIDE_TASKBAR);
         } catch (ActivityNotFoundException ignored) {
             restoreDesktopAfterPicker();
+            restoreTaskbarAfterPicker();
         }
+    }
+
+    /**
+     * 打开 picker 前把任务栏临时收起了（否则会被 picker 挡住），
+     * 关闭后必须显式叫回来。以前只恢复桌面、不恢复任务栏，
+     * 用户看到的就是「任务栏自己消失了，怎么点都不出来」。
+     */
+    private void restoreTaskbarAfterPicker() {
+        U.sendBroadcast(context, ACTION_TEMP_SHOW_TASKBAR);
     }
 
     /** 只移除窗口，不销毁桌面状态，供打开 picker / 配置小部件时调用。 */
@@ -1716,6 +2201,8 @@ public class OverlayDesktopController extends UIController {
         showingDrawer = !drawerMode;
 
         applyBackground();
+        // 每次打开都从「非调整」状态开始，避免上次退出时留着一圈手柄
+        setWindowAdjusting(false);
         loadDesktopItems();
         loadDock();
         rebuildPages();
@@ -1756,6 +2243,8 @@ public class OverlayDesktopController extends UIController {
 
         shown = false;
         stopForegroundWatch();
+        // 视频壁纸在窗口移除后没有 surface，继续解码只是白耗电
+        releaseWallpaperPlayer();
         dismissMenu();
         hideKeyboard();
         // 悬浮小部件是独立窗口，关闭桌面不销毁它们（用户显式停止悬浮才移除）
@@ -1813,6 +2302,8 @@ public class OverlayDesktopController extends UIController {
     @Override
     public void onDestroyHost(UIHost host) {
         stopForegroundWatch();
+        recycleWallpaperBitmap();
+        releaseWallpaperPlayer();
         dismissMenu();
         detachAllFloatingWidgets();
 

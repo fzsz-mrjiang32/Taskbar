@@ -299,6 +299,8 @@
         <item>浅色</item>
         <item>透明</item>
         <item>模糊壁纸</item>
+        <item>图片</item>
+        <item>动态壁纸（视频）</item>
     </string-array>
     <string name="tb_start_menu_size">开始菜单尺寸</string>
     <string name="tb_taskbar_size">任务栏尺寸</string>
@@ -601,4 +603,12 @@
     <string name="tb_crash_log_copy">复制</string>
     <string name="tb_crash_log_clear">清空</string>
     <string name="tb_crash_log_copied">崩溃日志已复制</string>
+    <string name="tb_crash_log_summary_latest">最近一次崩溃：%1$s · 点击查看并复制</string>
+    <string name="tb_desktop_window_adjust">调整桌面大小</string>
+    <string name="tb_desktop_window_hint">拖动边缘调整大小 · 拖动顶栏移动窗口</string>
+    <string name="tb_desktop_window_fullscreen">铺满屏幕</string>
+    <string name="tb_desktop_background_file">壁纸文件</string>
+    <string name="tb_desktop_background_file_none">未选择 — 点此挑选图片或视频</string>
+    <string name="tb_desktop_background_pick_failed">系统没有可用的文件选择器</string>
+    <string name="tb_desktop_background_file_selected">%1$s · 点击更换</string>
 </resources>

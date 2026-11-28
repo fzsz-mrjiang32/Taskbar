@@ -88,6 +88,11 @@
         android:key="notification_settings"
         android:title="@string/tb_notification_settings"/>
 
+    <Preference
+        android:key="crash_report"
+        android:title="@string/tb_pref_crash_log"
+        android:summary="@string/tb_crash_log_empty" />
+
     <PreferenceCategory android:key="dummy" android:title="\n\n" />
 
 </PreferenceScreen>

@@ -299,6 +299,8 @@
         <item>Light</item>
         <item>Transparent</item>
         <item>Blurred wallpaper</item>
+        <item>Photo</item>
+        <item>Video wallpaper</item>
     </string-array>
     <string name="tb_start_menu_size">Start menu size</string>
     <string name="tb_taskbar_size">Taskbar size</string>
@@ -601,4 +603,12 @@
     <string name="tb_crash_log_copy">Copy</string>
     <string name="tb_crash_log_clear">Clear</string>
     <string name="tb_crash_log_copied">Crash log copied</string>
+    <string name="tb_crash_log_summary_latest">Last crash: %1$s · tap to view and copy</string>
+    <string name="tb_desktop_window_adjust">Resize desktop</string>
+    <string name="tb_desktop_window_hint">Drag the edges to resize · drag the top bar to move</string>
+    <string name="tb_desktop_window_fullscreen">Full screen</string>
+    <string name="tb_desktop_background_file">Wallpaper file</string>
+    <string name="tb_desktop_background_file_none">Not selected — pick a photo or video</string>
+    <string name="tb_desktop_background_pick_failed">No file picker available</string>
+    <string name="tb_desktop_background_file_selected">%1$s · tap to replace</string>
 </resources>

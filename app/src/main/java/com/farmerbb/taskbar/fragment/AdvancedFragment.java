@@ -49,8 +49,9 @@ import com.farmerbb.taskbar.activity.KeyboardShortcutActivityLockDevice;
 import com.farmerbb.taskbar.activity.NavigationBarButtonsActivity;
 import com.farmerbb.taskbar.activity.HomeActivity;
 import com.farmerbb.taskbar.activity.KeyboardShortcutActivity;
-import com.farmerbb.taskbar.util.CrashLogger;
+import com.farmerbb.taskbar.util.CrashLogDialog;
 import com.farmerbb.taskbar.util.DependencyUtils;
+import com.farmerbb.taskbar.util.DesktopBackground;
 import com.farmerbb.taskbar.util.ForegroundMonitor;
 import com.farmerbb.taskbar.util.ShizukuHelper;
 import com.farmerbb.taskbar.util.U;
@@ -58,6 +59,9 @@ import com.farmerbb.taskbar.util.U;
 import static com.farmerbb.taskbar.util.Constants.*;
 
 public class AdvancedFragment extends SettingsFragment {
+
+    private static final int REQUEST_BACKGROUND_IMAGE = 4101;
+    private static final int REQUEST_BACKGROUND_VIDEO = 4102;
 
     boolean secondScreenPrefEnabled = false;
 
@@ -98,6 +102,24 @@ public class AdvancedFragment extends SettingsFragment {
             });
         }
 
+        ListPreference background =
+                (ListPreference) findPreference(PREF_DESKTOP_BACKGROUND);
+        if(background != null) {
+            background.setSummary(background.getEntry());
+            background.setOnPreferenceChangeListener((preference, newValue) -> {
+                ListPreference list = (ListPreference) preference;
+                int index = list.findIndexOfValue(String.valueOf(newValue));
+                list.setSummary(index >= 0 ? list.getEntries()[index] : list.getEntry());
+
+                if(DesktopBackground.PRESET_IMAGE.equals(String.valueOf(newValue))) {
+                    pickBackgroundFile(REQUEST_BACKGROUND_IMAGE, "image/*");
+                } else if(DesktopBackground.PRESET_VIDEO.equals(String.valueOf(newValue))) {
+                    pickBackgroundFile(REQUEST_BACKGROUND_VIDEO, "video/*");
+                }
+                return true;
+            });
+        }
+
         boolean isLibrary = U.isLibrary(getActivity());
         boolean isAndroidx86 = getActivity().getPackageName().equals(BuildConfig.ANDROIDX86_APPLICATION_ID);
 
@@ -116,6 +138,7 @@ public class AdvancedFragment extends SettingsFragment {
             getPreferenceScreen().removePreference(findPreference(PREF_USAGE_ACCESS));
             getPreferenceScreen().removePreference(findPreference(PREF_SHIZUKU_PRIVILEGES));
             getPreferenceScreen().removePreference(findPreference(PREF_CRASH_LOG));
+            getPreferenceScreen().removePreference(findPreference(PREF_DESKTOP_BACKGROUND_FILE));
 
             findPreference(PREF_CLEAR_PINNED_APPS).setOnPreferenceClickListener(this);
         } else {
@@ -127,6 +150,7 @@ public class AdvancedFragment extends SettingsFragment {
             findPreference(PREF_USAGE_ACCESS).setOnPreferenceClickListener(this);
             findPreference(PREF_SHIZUKU_PRIVILEGES).setOnPreferenceClickListener(this);
             findPreference(PREF_CRASH_LOG).setOnPreferenceClickListener(this);
+            findPreference(PREF_DESKTOP_BACKGROUND_FILE).setOnPreferenceClickListener(this);
 
             if(!U.isChromeOs(getActivity()))
                 findPreference(PREF_KEYBOARD_SHORTCUT).setOnPreferenceClickListener(this);
@@ -183,6 +207,7 @@ public class AdvancedFragment extends SettingsFragment {
 
         updateDashboardGridSize(false);
         refreshPermissionSummaries();
+        refreshBackgroundSummary();
     }
 
     @Override
@@ -360,9 +385,107 @@ public class AdvancedFragment extends SettingsFragment {
             case PREF_CRASH_LOG:
                 showCrashLog();
                 break;
+            case PREF_DESKTOP_BACKGROUND_FILE:
+                pickBackgroundForCurrentType();
+                break;
         }
 
         return super.onPreferenceClick(p);
+    }
+
+    // ---------------------------------------------------------------- 壁纸选择
+
+    private void pickBackgroundForCurrentType() {
+        String value = U.getSharedPreferences(getActivity())
+                .getString(PREF_DESKTOP_BACKGROUND, "dark");
+        if(DesktopBackground.PRESET_VIDEO.equals(value)) {
+            pickBackgroundFile(REQUEST_BACKGROUND_VIDEO, "video/*");
+        } else {
+            // 默认按图片处理：用户点这一项通常就是要换壁纸
+            pickBackgroundFile(REQUEST_BACKGROUND_IMAGE, "image/*");
+        }
+    }
+
+    private void pickBackgroundFile(int requestCode, String mimeType) {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mimeType);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+
+        try {
+            startActivityForResult(intent, requestCode);
+        } catch (ActivityNotFoundException e) {
+            U.showToast(activity, R.string.tb_desktop_background_pick_failed);
+        }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if(requestCode != REQUEST_BACKGROUND_IMAGE && requestCode != REQUEST_BACKGROUND_VIDEO)
+            return;
+
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        Uri uri = (data == null) ? null : data.getData();
+        if(resultCode != Activity.RESULT_OK || uri == null) {
+            // 用户取消：把类型退回深色，避免停在一个没有文件的「图片」状态
+            U.getSharedPreferences(activity).edit()
+                    .putString(PREF_DESKTOP_BACKGROUND, "dark")
+                    .apply();
+
+            ListPreference background =
+                    (ListPreference) findPreference(PREF_DESKTOP_BACKGROUND);
+            if(background != null) {
+                background.setValue("dark");
+                background.setSummary(background.getEntry());
+            }
+            refreshBackgroundSummary();
+            return;
+        }
+
+        try {
+            activity.getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // 少数 ROM 不返还持久权限，本次仍可用；重启后若失效会退回纯色
+        }
+
+        U.getSharedPreferences(activity).edit()
+                .putString(PREF_DESKTOP_BACKGROUND_URI, uri.toString())
+                .apply();
+
+        refreshBackgroundSummary();
+    }
+
+    private void refreshBackgroundSummary() {
+        Activity activity = getActivity();
+        if(activity == null) return;
+
+        Preference file = findPreference(PREF_DESKTOP_BACKGROUND_FILE);
+        if(file == null) return;
+
+        SharedPreferences pref = U.getSharedPreferences(activity);
+        String value = pref.getString(PREF_DESKTOP_BACKGROUND, "dark");
+        String uri = pref.getString(PREF_DESKTOP_BACKGROUND_URI, null);
+
+        boolean media = DesktopBackground.PRESET_IMAGE.equals(value)
+                || DesktopBackground.PRESET_VIDEO.equals(value);
+
+        if(media && uri != null && !uri.isEmpty()) {
+            String name = Uri.parse(uri).getLastPathSegment();
+            if(name == null || name.isEmpty()) name = uri;
+            file.setSummary(activity.getString(
+                    R.string.tb_desktop_background_file_selected, name));
+        } else {
+            file.setSummary(R.string.tb_desktop_background_file_none);
+        }
     }
 
     private void openSystemSettings(String action) {
@@ -428,47 +551,8 @@ public class AdvancedFragment extends SettingsFragment {
         });
     }
 
-    /** 把最近一次崩溃完整展示出来，可一键复制——用户反馈时不需要会 adb。 */
-    @SuppressLint("SetTextI18n")
     private void showCrashLog() {
-        Activity activity = getActivity();
-        if(activity == null) return;
-
-        final String log = CrashLogger.latest(activity);
-        if(log == null || log.isEmpty()) {
-            U.showToast(activity, R.string.tb_crash_log_empty);
-            return;
-        }
-
-        TextView content = new TextView(activity);
-        content.setText(log);
-        content.setTextSize(11);
-        content.setTextIsSelectable(true);
-        int padding = Math.round(16 * activity.getResources().getDisplayMetrics().density);
-        content.setPadding(padding, padding, padding, padding);
-
-        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
-        scroll.addView(content);
-
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.tb_pref_crash_log)
-                .setView(scroll)
-                .setPositiveButton(R.string.tb_crash_log_copy, (dialog, which) -> {
-                    ClipboardManager clipboard = (ClipboardManager)
-                            activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if(clipboard != null) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("taskbar-crash", log));
-                        Activity current = getActivity();
-                        if(current != null) U.showToast(current, R.string.tb_crash_log_copied);
-                    }
-                })
-                .setNeutralButton(R.string.tb_crash_log_clear, (dialog, which) -> {
-                    CrashLogger.clear(activity);
-                    Activity current = getActivity();
-                    if(current != null) U.showToast(current, R.string.tb_crash_log_empty);
-                })
-                .setNegativeButton(R.string.tb_action_cancel, null)
-                .show();
+        CrashLogDialog.show(getActivity());
     }
 
     private void refreshPermissionSummaries() {

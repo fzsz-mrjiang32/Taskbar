@@ -1,5 +1,64 @@
 <!-- Don't forget to bump the latestChangelogVersion inside MainActivity -->
 
+## Changelog for Taskbar 6.2.4-rc1
+
+This release fixes the settings crash that could take the app down while adjusting the floating
+widgets, gives the overlay desktop a real wallpaper (solid colour, image or looping video) and a
+freeform-friendly window, and stops the taskbar from hiding or bouncing on its own.
+
+### Settings crash on Android 13+
+
+`desktop_widget_bar_timeout` is a list preference, so it is stored as a string, but the code read
+it back with `getInt()`. That threw `ClassCastException: String cannot be cast to Integer` inside
+`SharedPreferencesImpl.getInt()` as soon as the widget settings dialog loaded. Reads now go through
+a compat layer that parses whatever type is on disk (and still honours the default when the value
+is garbage) instead of assuming an int.
+
+### Crash report on the main settings page
+
+The crash log moved out of "Advanced" and now sits on the first settings page with a live summary
+("Not crashed yet" / last crash time). It is recomputed every time the page is resumed, so a fresh
+crash can no longer be reported as "not crashed". The uncaught handler is installed from
+`Application.onCreate()`, which covers the main process too, not just the overlay services.
+
+### Overlay desktop appearance and size
+
+- Background: solid colour, image, or a muted looping video (MP4). Picked files are persisted with
+  `takePersistableUriPermission` and decoded with subsampling, so a 4K photo does not blow up the heap.
+  The player is released when the desktop hides and the bitmap recycled when the image changes.
+- The desktop window can be resized instead of always covering the screen. It remembers width,
+  height and position, has drag handles on all eight edges, and snaps back to full screen on demand.
+- Taskbar and desktop sizing now use `WindowManager.getMaximumWindowMetrics()` rather than the
+  activity's current bounds. In freeform mode the old code inherited the small window size and
+  rendered both surfaces squashed.
+
+### Taskbar hiding by itself
+
+Three separate defects made the taskbar collapse or bounce without any input:
+
+- Every host rebuild called `toggleTaskbar()`, which flips whatever state the freshly inflated view
+  is in and persists the flip. Two rebuilds in a row (rotation, freeform resize, service restart)
+  therefore looked like the taskbar hiding and re-appearing by itself. Rebuilds now restore the
+  persisted state instead of toggling it.
+- The "hide while the keyboard is up" watcher started a new thread on every hide, and
+  `Thread#interrupt()` cannot wake `SystemClock.sleep()`, so the old watchers never stopped. Several
+  of them then called `tempShowTaskbar()` at once. The watcher is now a single main-thread runnable
+  with a generation token, and it needs the position to hold still for two ticks before acting.
+- The hide heuristic triggered on a single frame of movement (IME animation, rotation, system bar
+  insets). It now requires a sustained offset, ignores sub-2dp jitter, ignores the nav bar's own
+  height change, and never runs while the overlay desktop is open.
+
+A visibility gate also de-duplicates repeated show/hide broadcasts and drops opposite flips within
+350ms, so a burst of broadcasts can no longer produce a flicker. User taps and explicit broadcasts
+bypass the gate.
+
+### Smaller fixes
+
+- Opening the widget picker temporarily hides the taskbar; closing it now brings the taskbar back
+  (previously it stayed hidden until something else asked for it).
+- Long-press on a floating widget uses a 24dp slop before cancelling, so a slightly shaky finger no
+  longer loses the gesture to Firefox/WebView's own long-press handling.
+
 ## Changelog for Taskbar 6.2.3
 
 This update turns the overlay desktop into a full launcher-style workspace, fixes two visual

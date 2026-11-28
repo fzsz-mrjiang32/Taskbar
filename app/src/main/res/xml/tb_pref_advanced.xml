@@ -69,6 +69,12 @@
         android:title="@string/tb_desktop_background" />
 
     <Preference
+        android:key="desktop_background_file"
+        android:dependency="dashboard"
+        android:title="@string/tb_desktop_background_file"
+        android:summary="@string/tb_desktop_background_file_none" />
+
+    <Preference
         android:key="dashboard_reset"
         android:dependency="dashboard"
         android:title="@string/tb_dashboard_reset"

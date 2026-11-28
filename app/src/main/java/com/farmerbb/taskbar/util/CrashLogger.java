@@ -113,16 +113,33 @@ public final class CrashLogger {
         File latest = latestFile(context);
         if(latest == null) return null;
 
-        try {
-            byte[] data = new byte[(int) latest.length()];
-            try (java.io.FileInputStream stream = new java.io.FileInputStream(latest)) {
-                int read = stream.read(data);
-                if(read <= 0) return null;
+        try (java.io.FileInputStream stream = new java.io.FileInputStream(latest)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while((read = stream.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
             }
-            return new String(data, "UTF-8");
+            return out.toString("UTF-8");
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /**
+     * 最近一次崩溃的本地时间文案（如 {@code 11-28 13:43}），没有记录返回 null。
+     * 设置页每次进入都会重新调用，所以崩完再打开一定能看到最新时间。
+     */
+    public static String latestTime(Context context) {
+        File latest = latestFile(context);
+        if(latest == null) return null;
+        return new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                .format(new Date(latest.lastModified()));
+    }
+
+    /** 是否存在崩溃记录。 */
+    public static boolean hasRecord(Context context) {
+        return latestFile(context) != null;
     }
 
     public static File latestFile(Context context) {
